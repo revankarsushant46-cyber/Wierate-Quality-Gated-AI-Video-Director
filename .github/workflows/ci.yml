@@ -37,15 +37,15 @@ jobs:
         run: ruff format --check src tests
 
       - name: Type check (mypy)
-        run: mypy src/shotgraph
+        run: mypy src/wierate
 
       - name: Run tests (pytest)
         run: pytest
 
       - name: Smoke run vertical slice (zero-cost mock mode)
         run: |
-          shotgraph doctor
-          shotgraph build examples/product_launch.json --out /tmp/shotgraph-smoke
-          test -f /tmp/shotgraph-smoke/timeline.fcpxml
-          test -f /tmp/shotgraph-smoke/run_report.json
-          test -f /tmp/shotgraph-smoke/trace.jsonl
+          wierate doctor
+          wierate build examples/product_launch.json --out /tmp/wierate-smoke
+          test -f /tmp/wierate-smoke/timeline.fcpxml
+          test -f /tmp/wierate-smoke/run_report.json
+          test -f /tmp/wierate-smoke/trace.jsonl

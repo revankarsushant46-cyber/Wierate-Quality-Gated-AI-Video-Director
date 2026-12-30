@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from shotgraph.compiler.ffmpeg import build_concat_command, render_preview
+from wierate.compiler.ffmpeg import build_concat_command, render_preview
 
 
 class FfmpegTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class FfmpegTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             clip = Path(tmp) / "shot_01.mp4"
             clip.write_bytes(b"fake")
-            with patch("shotgraph.compiler.ffmpeg.find_ffmpeg", return_value=None):
+            with patch("wierate.compiler.ffmpeg.find_ffmpeg", return_value=None):
                 rendered, warning = render_preview([clip], Path(tmp) / "preview.mp4")
             self.assertIsNone(rendered)
             self.assertIsNotNone(warning)
@@ -39,7 +39,7 @@ class FfmpegTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             clip = Path(tmp) / "shot_01.mp4.placeholder.json"
             clip.write_text("{}", encoding="utf-8")
-            with patch("shotgraph.compiler.ffmpeg.find_ffmpeg", return_value="ffmpeg"):
+            with patch("wierate.compiler.ffmpeg.find_ffmpeg", return_value="ffmpeg"):
                 rendered, warning = render_preview([clip], Path(tmp) / "preview.mp4")
             self.assertIsNone(rendered)
             self.assertIsNotNone(warning)

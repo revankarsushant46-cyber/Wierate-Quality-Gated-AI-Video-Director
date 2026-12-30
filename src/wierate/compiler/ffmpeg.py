@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from shotgraph.models import AspectRatio, resolution_for_aspect
+from wierate.models import AspectRatio, resolution_for_aspect
 
 
 def find_ffmpeg() -> str | None:

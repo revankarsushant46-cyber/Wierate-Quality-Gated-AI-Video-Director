@@ -1,4 +1,4 @@
-# RFC-001: ShotGraph Core Pipeline Architecture
+# RFC-001: Wierate Core Pipeline Architecture
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
@@ -8,7 +8,7 @@
 
 ## 1. System Overview
 
-`shotgraph` separates **probabilistic AI orchestration** from **deterministic media compilation** through strict Pydantic v2 contracts and `typing.Protocol` provider interfaces.
+`wierate` separates **probabilistic AI orchestration** from **deterministic media compilation** through strict Pydantic v2 contracts and `typing.Protocol` provider interfaces.
 
 ```text
 ProjectBrief (JSON)
@@ -37,7 +37,7 @@ ProjectBrief (JSON)
 └──────────────────────┘
 ```
 
-## 2. Core Data Contracts (`src/shotgraph/models.py`)
+## 2. Core Data Contracts (`src/wierate/models.py`)
 
 | Model | Purpose | Key Invariants |
 | :--- | :--- | :--- |
@@ -50,7 +50,7 @@ ProjectBrief (JSON)
 | `ShotExecution` | Audit record for a single shot across all attempts | Retries, selected best attempt, total cost, latency |
 | `RunReport` | Final machine-readable summary of a pipeline run | `status` (`completed` / `budget_exceeded` / `partial`), totals, artifact paths, warnings |
 
-## 3. Provider Abstraction (`src/shotgraph/providers/base.py`)
+## 3. Provider Abstraction (`src/wierate/providers/base.py`)
 
 Every external service sits behind a small `Protocol` so components are swappable and testable offline:
 
@@ -64,7 +64,7 @@ Every external service sits behind a small `Protocol` so components are swappabl
 | :--- | :--- |
 | Runaway retry / API spend | Hard `BudgetGuardrails(max_retries_per_shot, max_total_cost_usd, min_pass_score)`. Checked *before* every paid/retry call. |
 | Weak generated clip passes through | Critic scores every attempt; if retries exhaust without passing, pipeline selects the **highest-scoring attempt** and emits a **DaVinci warning marker** on the timeline (`[AI REVIEW]`) so the human editor fixes only that shot. |
-| Missing `ffmpeg` binary locally | `shotgraph doctor` checks prerequisites; compiler always emits valid `timeline.fcpxml` + manifest and records a non-fatal warning when `preview.mp4` cannot be rendered. |
+| Missing `ffmpeg` binary locally | `wierate doctor` checks prerequisites; compiler always emits valid `timeline.fcpxml` + manifest and records a non-fatal warning when `preview.mp4` cannot be rendered. |
 | Missing API key or optional SDK | Live adapters (`gemini`, `phai_worker`) lazy-import optional deps and fail loudly with actionable install/env messages. |
 | Unreproducible runs | Every run persists `storyboard.json`, `run_report.json`, and append-only `trace.jsonl` events with UTC timestamps and latency. |
 

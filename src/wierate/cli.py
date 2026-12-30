@@ -1,4 +1,4 @@
-"""Developer-first CLI entrypoint for ShotGraph (`doctor`, `plan`, `build`)."""
+"""Developer-first CLI entrypoint for Wierate (`doctor`, `plan`, `build`)."""
 
 from __future__ import annotations
 
@@ -7,19 +7,19 @@ import json
 import sys
 from pathlib import Path
 
-from shotgraph.compiler.ffmpeg import find_ffmpeg
-from shotgraph.config import BudgetGuardrails, Settings
-from shotgraph.models import ProjectBrief
-from shotgraph.pipeline import run_pipeline
-from shotgraph.providers.base import (
+from wierate.compiler.ffmpeg import find_ffmpeg
+from wierate.config import BudgetGuardrails, Settings
+from wierate.models import ProjectBrief
+from wierate.pipeline import run_pipeline
+from wierate.providers.base import (
     ClipProvider,
     CriticProvider,
     DirectorProvider,
     ProviderConfigError,
 )
-from shotgraph.providers.gemini import GeminiCritic, GeminiDirector
-from shotgraph.providers.mock import MockClipProvider, MockCritic, MockDirector
-from shotgraph.providers.phai_worker import PhaiWorkerClipProvider
+from wierate.providers.gemini import GeminiCritic, GeminiDirector
+from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
+from wierate.providers.phai_worker import PhaiWorkerClipProvider
 
 
 def _load_brief(path: Path) -> ProjectBrief:
@@ -125,7 +125,7 @@ def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="shotgraph",
+        prog="wierate",
         description="Self-critiquing AI video director & DaVinci Resolve Free FCPXML compiler.",
     )
     sub = parser.add_subparsers(dest="command", required=True)

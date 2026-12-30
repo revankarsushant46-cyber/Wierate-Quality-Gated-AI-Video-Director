@@ -1,4 +1,4 @@
-# ShotGraph
+# Wierate
 
 **A self-critiquing AI video director for developers building brand & product-showcase videos.**
 
@@ -8,9 +8,9 @@ Turn a typed product brief into a continuity-aware storyboard, run a **budget-bo
 
 ---
 
-## Why ShotGraph?
+## Why Wierate?
 
-Unlike linear stock-footage generators (e.g., `MoneyPrinterTurbo`), ShotGraph is designed around:
+Unlike linear stock-footage generators (e.g., `MoneyPrinterTurbo`), Wierate is designed around:
 
 1. **Typed Continuity Storyboards** — Pydantic v2 `BrandBible` + `ShotSpec` graph shared across every shot (no disconnected keyword soup).
 2. **Bounded Critic Loop** — Evaluates each clip attempt (`match`, `visual_quality`, `continuity`), refines the prompt on failure, and enforces strict `max_retries_per_shot` and `max_total_cost_usd` guardrails.
@@ -24,10 +24,10 @@ Unlike linear stock-footage generators (e.g., `MoneyPrinterTurbo`), ShotGraph is
 python -m pip install -e ".[dev]"
 
 # 2. Verify local toolchain
-shotgraph doctor
+wierate doctor
 
 # 3. Run the zero-cost vertical slice end-to-end
-shotgraph build examples/product_launch.json --out runs/pulsecli
+wierate build examples/product_launch.json --out runs/pulsecli
 
 # Inspect outputs:
 #   runs/pulsecli/storyboard.json    <- typed BrandBible + ShotSpec plan
@@ -40,25 +40,25 @@ shotgraph build examples/product_launch.json --out runs/pulsecli
 To simulate a shot failing critique, auto-refining its prompt, and passing on retry:
 
 ```bash
-shotgraph build examples/product_launch.json --out runs/retry-demo --simulate-retry
+wierate build examples/product_launch.json --out runs/retry-demo --simulate-retry
 ```
 
 ## CLI Commands
 
 | Command | Description |
 | :--- | :--- |
-| `shotgraph doctor` | Checks Python, Pydantic, FFmpeg, and optional provider env vars |
-| `shotgraph plan <brief.json>` | Generates and validates `storyboard.json` without generating clips |
-| `shotgraph build <brief.json> --out <dir>` | Executes full plan → generate/critic loop → FCPXML + optional FFmpeg preview |
+| `wierate doctor` | Checks Python, Pydantic, FFmpeg, and optional provider env vars |
+| `wierate plan <brief.json>` | Generates and validates `storyboard.json` without generating clips |
+| `wierate build <brief.json> --out <dir>` | Executes full plan → generate/critic loop → FCPXML + optional FFmpeg preview |
 
 ## Remote Colab T4 Worker (`RFC-002`)
 
-Upload [`notebooks/shotgraph_t4_worker.ipynb`](notebooks/shotgraph_t4_worker.ipynb) to your Google Colab T4 notebook, run Cells 1–4, then paste the printed URL and token into PowerShell:
+Upload [`notebooks/wierate_t4_worker.ipynb`](notebooks/wierate_t4_worker.ipynb) to your Google Colab T4 notebook, run Cells 1–4, then paste the printed URL and token into PowerShell:
 
 ```powershell
 $env:PHAI_WORKER_URL="https://<your-tunnel>.trycloudflare.com"
 $env:PHAI_WORKER_TOKEN="<printed-token>"
-python -m shotgraph.cli build examples/product_launch.json --clip phai_worker --out runs/colab-t4
+python -m wierate.cli build examples/product_launch.json --clip phai_worker --out runs/colab-t4
 ```
 
 *(Note: Phai-M1 is a 22B LTX-2.5 fine-tune that exceeds 16 GB T4 VRAM at BF16/FP8, so the Colab worker defaults to `ffmpeg_brand_card` to verify real HD MP4 generation and timeline handoff end-to-end.)*
@@ -70,7 +70,7 @@ Copy `.env.example` to `.env` (never commit `.env`):
 ```bash
 python -m pip install -e ".[gemini]"
 export GEMINI_API_KEY="your-key"
-shotgraph build examples/product_launch.json --director gemini --critic gemini --out runs/live
+wierate build examples/product_launch.json --director gemini --critic gemini --out runs/live
 ```
 
 *(Note: Live Gemini and the `phai_worker` HTTP client are staged for Sprint 2/3 — see roadmap in `docs/PRD.md`.)*
@@ -89,7 +89,7 @@ brief.json ─► DirectorProvider ─► Storyboard ─► [ClipProvider ⇄ Cr
 
 ```bash
 ruff check src tests
-mypy src/shotgraph
+mypy src/wierate
 pytest
 ```
 

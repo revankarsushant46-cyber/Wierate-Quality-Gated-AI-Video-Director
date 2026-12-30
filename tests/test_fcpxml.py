@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from shotgraph.compiler.fcpxml import build_fcpxml
-from shotgraph.models import ProjectBrief
-from shotgraph.pipeline import run_pipeline
-from shotgraph.providers.mock import MockClipProvider, MockCritic, MockDirector
+from wierate.compiler.fcpxml import build_fcpxml
+from wierate.models import ProjectBrief
+from wierate.pipeline import run_pipeline
+from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
 
 
 def _sample_brief() -> ProjectBrief:
@@ -48,7 +48,7 @@ class FcpxmlTests(unittest.TestCase):
                 render_mp4=False,
             )
             storyboard_path = out_dir / "storyboard.json"
-            from shotgraph.models import Storyboard
+            from wierate.models import Storyboard
 
             storyboard = Storyboard.model_validate_json(storyboard_path.read_text(encoding="utf-8"))
             xml_text = build_fcpxml(storyboard, report.executions)

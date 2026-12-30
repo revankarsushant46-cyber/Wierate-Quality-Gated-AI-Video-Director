@@ -8,7 +8,7 @@
 
 ## 1. Goal
 
-Let the local `shotgraph` CLI orchestrate a **remote GPU worker** (starting with a free Google Colab T4 notebook, later swappable with Modal/RunPod/local ComfyUI) over a tiny, secure HTTPS contract.
+Let the local `wierate` CLI orchestrate a **remote GPU worker** (starting with a free Google Colab T4 notebook, later swappable with Modal/RunPod/local ComfyUI) over a tiny, secure HTTPS contract.
 
 ## 2. Why a Clean HTTP Contract?
 
@@ -53,10 +53,10 @@ Returns worker readiness, active backend, and GPU telemetry:
   }
   ```
 - **Response (`200 OK`):** Raw `video/mp4` bytes with metadata headers:
-  - `X-ShotGraph-Backend`: backend identifier (e.g., `ffmpeg_brand_card`, `phai_m1`)
-  - `X-ShotGraph-Has-Audio`: `"true"` or `"false"`
-  - `X-ShotGraph-Cost-Usd`: float string (e.g., `"0.0"`)
-  - `X-ShotGraph-Latency-Ms`: server-side render latency
+  - `X-Wierate-Backend`: backend identifier (e.g., `ffmpeg_brand_card`, `phai_m1`)
+  - `X-Wierate-Has-Audio`: `"true"` or `"false"`
+  - `X-Wierate-Cost-Usd`: float string (e.g., `"0.0"`)
+  - `X-Wierate-Latency-Ms`: server-side render latency
 
 ## 4. Security & Failure Guardrails
 

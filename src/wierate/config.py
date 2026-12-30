@@ -33,8 +33,8 @@ class Settings(BaseModel):
             phai_worker_url=os.getenv("PHAI_WORKER_URL") or None,
             phai_worker_token=os.getenv("PHAI_WORKER_TOKEN") or None,
             budget=BudgetGuardrails(
-                max_retries_per_shot=int(os.getenv("SHOTGRAPH_MAX_RETRIES", "2")),
-                max_total_cost_usd=float(os.getenv("SHOTGRAPH_MAX_COST_USD", "2.00")),
-                min_pass_score=float(os.getenv("SHOTGRAPH_MIN_SCORE", "0.75")),
+                max_retries_per_shot=int(os.getenv("WIERATE_MAX_RETRIES", "2")),
+                max_total_cost_usd=float(os.getenv("WIERATE_MAX_COST_USD", "2.00")),
+                min_pass_score=float(os.getenv("WIERATE_MIN_SCORE", "0.75")),
             ),
         )

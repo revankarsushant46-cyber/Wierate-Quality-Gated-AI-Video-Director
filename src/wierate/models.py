@@ -1,4 +1,4 @@
-"""Typed Pydantic v2 data contracts shared across all ShotGraph stages."""
+"""Typed Pydantic v2 data contracts shared across all Wierate stages."""
 
 from __future__ import annotations
 

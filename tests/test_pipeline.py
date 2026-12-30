@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from shotgraph.config import BudgetGuardrails
-from shotgraph.models import ProjectBrief
-from shotgraph.pipeline import run_pipeline
-from shotgraph.providers.mock import MockClipProvider, MockCritic, MockDirector
+from wierate.config import BudgetGuardrails
+from wierate.models import ProjectBrief
+from wierate.pipeline import run_pipeline
+from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
 
 
 def _sample_brief() -> ProjectBrief:

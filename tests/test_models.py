@@ -6,7 +6,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from shotgraph.models import BrandBible, ShotSpec, Storyboard
+from wierate.models import BrandBible, ShotSpec, Storyboard
 
 
 class ModelValidationTests(unittest.TestCase):

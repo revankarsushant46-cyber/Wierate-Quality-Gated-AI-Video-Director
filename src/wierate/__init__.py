@@ -1,7 +1,7 @@
-"""ShotGraph: self-critiquing AI video director for developers."""
+"""Wierate: self-critiquing AI video director for developers."""
 
-from shotgraph.config import BudgetGuardrails, Settings
-from shotgraph.models import (
+from wierate.config import BudgetGuardrails, Settings
+from wierate.models import (
     BrandBible,
     ClipAsset,
     CriticScore,
@@ -12,7 +12,7 @@ from shotgraph.models import (
     ShotSpec,
     Storyboard,
 )
-from shotgraph.pipeline import run_pipeline
+from wierate.pipeline import run_pipeline
 
 __version__ = "0.1.0"
 

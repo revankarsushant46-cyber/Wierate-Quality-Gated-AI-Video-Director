@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a reproducible bug in ShotGraph
+description: Report a reproducible bug in Wierate
 labels: ["bug"]
 body:
   - type: textarea
@@ -19,5 +19,5 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: Output of `shotgraph doctor`
+      label: Output of `wierate doctor`
       render: text

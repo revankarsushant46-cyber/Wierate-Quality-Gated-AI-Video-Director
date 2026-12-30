@@ -10,7 +10,7 @@ Live LLM calls (Gemini) and video diffusion models (Phai-M1 / LTX-2.5, ~22B para
 ## Decision
 
 1. Default providers are deterministic offline implementations (`MockDirector`, `MockClipProvider`, `MockCritic`).
-2. Core package dependencies remain minimal (`pydantic>=2.7`); live providers live behind optional extras (`shotgraph[gemini]`, future `shotgraph[worker]`) and require explicit CLI flags + environment variables.
+2. Core package dependencies remain minimal (`pydantic>=2.7`); live providers live behind optional extras (`wierate[gemini]`, future `wierate[worker]`) and require explicit CLI flags + environment variables.
 3. GitHub Actions CI runs lint, typecheck, and unit/integration tests **100% offline with zero API keys**.
 
 ## Consequences

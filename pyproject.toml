@@ -3,13 +3,13 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "shotgraph"
+name = "wierate"
 version = "0.1.0"
-description = "Self-critiquing AI video director for developers — typed continuity storyboards, bounded critic loops, FFmpeg previews, and DaVinci Resolve Free FCPXML timelines."
+description = "Wierate — Quality-gated AI video director with closed-loop critic retries, FFmpeg previews, and DaVinci Resolve Free FCPXML export."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-authors = [{ name = "ShotGraph Contributors" }]
+authors = [{ name = "Wierate Contributors" }]
 dependencies = [
     "pydantic>=2.7,<3",
 ]
@@ -25,7 +25,7 @@ dev = [
 ]
 
 [project.scripts]
-shotgraph = "shotgraph.cli:main"
+wierate = "wierate.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -42,7 +42,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 python_version = "3.11"
 strict = true
 mypy_path = "src"
-packages = ["shotgraph"]
+packages = ["wierate"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

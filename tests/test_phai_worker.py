@@ -10,9 +10,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
-from shotgraph.models import BrandBible, ShotSpec
-from shotgraph.providers.base import ProviderConfigError
-from shotgraph.providers.phai_worker import PhaiWorkerClipProvider, WorkerRequestError
+from wierate.models import BrandBible, ShotSpec
+from wierate.providers.base import ProviderConfigError
+from wierate.providers.phai_worker import PhaiWorkerClipProvider, WorkerRequestError
 
 EXPECTED_TOKEN = "test-secret-token"
 FAKE_MP4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
@@ -56,9 +56,9 @@ class _FakeWorkerHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "video/mp4")
         self.send_header("Content-Length", str(len(FAKE_MP4)))
-        self.send_header("X-ShotGraph-Backend", "ffmpeg_brand_card")
-        self.send_header("X-ShotGraph-Has-Audio", "true")
-        self.send_header("X-ShotGraph-Cost-Usd", "0.025")
+        self.send_header("X-Wierate-Backend", "ffmpeg_brand_card")
+        self.send_header("X-Wierate-Has-Audio", "true")
+        self.send_header("X-Wierate-Cost-Usd", "0.025")
         self.end_headers()
         self.wfile.write(FAKE_MP4)
 

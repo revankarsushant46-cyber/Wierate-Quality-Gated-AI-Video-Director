@@ -1,10 +1,10 @@
-# PRD: ShotGraph (`v0.1` — Developer-First Edition)
+# PRD: Wierate (`v0.1` — Developer-First Edition)
 
 | Field | Value |
 | :--- | :--- |
 | **Status** | Approved for Sprint 1 |
 | **Owner** | Product Owner (User) |
-| **Working Name** | `shotgraph` |
+| **Working Name** | `wierate` |
 | **Target Release** | `v0.1.0` (Vertical Slice) |
 
 ---
@@ -32,8 +32,8 @@ Developers, indie hackers, and technical founders regularly need **short brand a
 ## 4. Core User Journey (`v0.1`)
 
 1. Developer defines a brief (`examples/product_launch.json`) with brand colors, tone, target aspect ratio, duration, and key product beats.
-2. Runs `shotgraph build examples/product_launch.json --out runs/launch`.
-3. `shotgraph` executes a deterministic, traced pipeline:
+2. Runs `wierate build examples/product_launch.json --out runs/launch`.
+3. `wierate` executes a deterministic, traced pipeline:
    - **Plan:** Director produces a typed `Storyboard` (`BrandBible` + ordered `ShotSpec` graph).
    - **Generate + Critique Loop:** Each shot runs through a pluggable `ClipProvider`, is scored by a `CriticProvider`, and retries with refined prompts if below quality threshold (bounded by `max_retries_per_shot` and `max_cost_usd`).
    - **Compile:** Emits an organized media folder, **FCPXML 1.10 timeline** (DaVinci Resolve Free compatible) with review markers, direct **FFmpeg** preview render (when installed), `run_report.json`, and `trace.jsonl`.

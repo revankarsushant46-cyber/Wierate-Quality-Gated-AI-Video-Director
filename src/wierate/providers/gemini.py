@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from shotgraph.models import BrandBible, ClipAsset, CriticScore, ProjectBrief, ShotSpec, Storyboard
-from shotgraph.providers.base import ProviderConfigError
+from wierate.models import BrandBible, ClipAsset, CriticScore, ProjectBrief, ShotSpec, Storyboard
+from wierate.providers.base import ProviderConfigError
 
 
 def _load_gemini_client(api_key: str | None) -> Any:

@@ -1,4 +1,4 @@
-"""End-to-end ShotGraph pipeline orchestrator with bounded critic loop and tracing."""
+"""End-to-end Wierate pipeline orchestrator with bounded critic loop and tracing."""
 
 from __future__ import annotations
 
@@ -8,17 +8,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from shotgraph.compiler.fcpxml import write_fcpxml
-from shotgraph.compiler.ffmpeg import render_preview
-from shotgraph.config import BudgetGuardrails
-from shotgraph.models import (
+from wierate.compiler.fcpxml import write_fcpxml
+from wierate.compiler.ffmpeg import render_preview
+from wierate.config import BudgetGuardrails
+from wierate.models import (
     ProjectBrief,
     RunReport,
     RunStatus,
     ShotAttempt,
     ShotExecution,
 )
-from shotgraph.providers.base import ClipProvider, CriticProvider, DirectorProvider
+from wierate.providers.base import ClipProvider, CriticProvider, DirectorProvider
 
 
 class _TraceWriter:

@@ -1,4 +1,4 @@
-"""HTTP client adapter for the remote ShotGraph GPU worker (Colab T4 / Phai-M1)."""
+"""HTTP client adapter for the remote Wierate GPU worker (Colab T4 / Phai-M1)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from shotgraph.models import BrandBible, ClipAsset, ShotSpec, resolution_for_aspect
-from shotgraph.providers.base import ProviderConfigError
+from wierate.models import BrandBible, ClipAsset, ShotSpec, resolution_for_aspect
+from wierate.providers.base import ProviderConfigError
 
 
 class WorkerRequestError(RuntimeError):
@@ -18,7 +18,7 @@ class WorkerRequestError(RuntimeError):
 
 
 class PhaiWorkerClipProvider:
-    """HTTP adapter targeting a self-hosted ShotGraph / Phai-M1 inference worker."""
+    """HTTP adapter targeting a self-hosted Wierate / Phai-M1 inference worker."""
 
     name = "phai_worker"
 
@@ -30,7 +30,7 @@ class PhaiWorkerClipProvider:
     ) -> None:
         if not worker_url:
             raise ProviderConfigError(
-                "PHAI_WORKER_URL is not set. Start notebooks/shotgraph_t4_worker.ipynb "
+                "PHAI_WORKER_URL is not set. Start notebooks/wierate_t4_worker.ipynb "
                 "(or deploy a Phai-M1 worker) and export PHAI_WORKER_URL, or use --clip mock."
             )
         parsed = urllib.parse.urlparse(worker_url)
@@ -43,7 +43,7 @@ class PhaiWorkerClipProvider:
         self._timeout = timeout_seconds
 
     def _headers(self, *, content_type: str | None = None) -> dict[str, str]:
-        headers: dict[str, str] = {"User-Agent": "shotgraph/0.1.0"}
+        headers: dict[str, str] = {"User-Agent": "wierate/0.1.0"}
         if content_type:
             headers["Content-Type"] = content_type
         if self._token:
@@ -61,7 +61,10 @@ class PhaiWorkerClipProvider:
             with urllib.request.urlopen(req, timeout=min(self._timeout, 15.0)) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")[:300]
+            try:
+                body = exc.read().decode("utf-8", errors="replace")[:300]
+            finally:
+                exc.close()
             raise WorkerRequestError(f"Worker /health failed ({exc.code}): {body}") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise WorkerRequestError(f"Could not reach worker /health: {exc}") from exc
@@ -105,11 +108,14 @@ class PhaiWorkerClipProvider:
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:
                 video_bytes = resp.read()
-                backend = resp.headers.get("X-ShotGraph-Backend", self.name)
-                has_audio = resp.headers.get("X-ShotGraph-Has-Audio", "false").lower() == "true"
-                raw_cost = resp.headers.get("X-ShotGraph-Cost-Usd", "0.0")
+                backend = resp.headers.get("X-Wierate-Backend", self.name)
+                has_audio = resp.headers.get("X-Wierate-Has-Audio", "false").lower() == "true"
+                raw_cost = resp.headers.get("X-Wierate-Cost-Usd", "0.0")
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")[:400]
+            try:
+                body = exc.read().decode("utf-8", errors="replace")[:400]
+            finally:
+                exc.close()
             raise WorkerRequestError(
                 f"Worker /generate failed for {shot.shot_id} ({exc.code}): {body}"
             ) from exc

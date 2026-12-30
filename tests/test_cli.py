@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from shotgraph.cli import main
+from wierate.cli import main
 
 EXAMPLE_BRIEF = Path(__file__).resolve().parent.parent / "examples" / "product_launch.json"
 

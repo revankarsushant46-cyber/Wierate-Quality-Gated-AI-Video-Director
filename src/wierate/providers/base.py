@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from shotgraph.models import BrandBible, ClipAsset, CriticScore, ProjectBrief, ShotSpec, Storyboard
+from wierate.models import BrandBible, ClipAsset, CriticScore, ProjectBrief, ShotSpec, Storyboard
 
 
 class ProviderConfigError(RuntimeError):

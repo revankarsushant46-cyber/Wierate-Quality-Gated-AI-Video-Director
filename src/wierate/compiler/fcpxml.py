@@ -7,7 +7,7 @@ from pathlib import Path
 from xml.dom import minidom
 from xml.etree.ElementTree import Element, SubElement, tostring
 
-from shotgraph.models import ShotExecution, Storyboard, resolution_for_aspect
+from wierate.models import ShotExecution, Storyboard, resolution_for_aspect
 
 
 def _rational_seconds(seconds: float, fps: int, *, allow_zero: bool = False) -> str:
@@ -66,7 +66,7 @@ def build_fcpxml(storyboard: Storyboard, executions: list[ShotExecution]) -> str
         )
 
     library = SubElement(root, "library")
-    event = SubElement(library, "event", name="ShotGraph")
+    event = SubElement(library, "event", name="Wierate")
     project = SubElement(event, "project", name=storyboard.project_name)
     sequence = SubElement(
         project,

@@ -6,8 +6,8 @@ import json
 import subprocess
 from pathlib import Path
 
-from shotgraph.compiler.ffmpeg import find_ffmpeg
-from shotgraph.models import (
+from wierate.compiler.ffmpeg import find_ffmpeg
+from wierate.models import (
     BrandBible,
     ClipAsset,
     CriticScore,
