@@ -1,0 +1,69 @@
+[
+  {
+    "project_name": "PulseCLI Launch",
+    "product_name": "PulseCLI",
+    "tagline": "Ship logs, traces, and alerts straight from your terminal.",
+    "audience": "Backend and DevOps engineers",
+    "goal": "product_launch",
+    "aspect_ratio": "16:9",
+    "fps": 30,
+    "target_duration_seconds": 16,
+    "brand_bible": {
+      "primary_color": "#0F172A",
+      "accent_color": "#22D3EE",
+      "visual_style": "Clean dark-mode product cinematography, crisp geometric motion, subtle glass reflections",
+      "tone": "Confident, minimal, developer-native",
+      "audio_direction": "Tight synth pulse with crisp UI clicks and confident voiceover"
+    },
+    "key_beats": [
+      "Hook: terminal chaos vs a single instant command",
+      "Demo: live latency spike spotted in under 2 seconds",
+      "Proof: zero-config OpenTelemetry export",
+      "CTA: install PulseCLI in one command"
+    ]
+  },
+  {
+    "project_name": "VectorGate API Launch",
+    "product_name": "VectorGate",
+    "tagline": "Rate-limit and audit every LLM call at the edge.",
+    "audience": "AI platform engineers",
+    "goal": "product_launch",
+    "aspect_ratio": "16:9",
+    "fps": 30,
+    "target_duration_seconds": 12,
+    "brand_bible": {
+      "primary_color": "#111827",
+      "accent_color": "#A78BFA",
+      "visual_style": "Precision architectural motion graphics, glowing signal lines, shallow depth of field",
+      "tone": "Sharp, technical, trustworthy",
+      "audio_direction": "Warm analog bass hit with restrained digital ticks"
+    },
+    "key_beats": [
+      "Hook: runaway token spend hits production",
+      "Solution: drop-in edge gateway enforces budgets live",
+      "CTA: deploy VectorGate with one YAML file"
+    ]
+  },
+  {
+    "project_name": "KiteSDK Mobile Teaser",
+    "product_name": "KiteSDK",
+    "tagline": "Offline-first sync for mobile apps in ten lines of code.",
+    "audience": "Mobile and indie developers",
+    "goal": "social_teaser",
+    "aspect_ratio": "9:16",
+    "fps": 30,
+    "target_duration_seconds": 12,
+    "brand_bible": {
+      "primary_color": "#090D16",
+      "accent_color": "#34D399",
+      "visual_style": "Vertical kinetic typography, crisp device silhouettes, emerald status pulses",
+      "tone": "Energetic, crisp, indie-builder friendly",
+      "audio_direction": "Upbeat percussive groove with tactile sync chime"
+    },
+    "key_beats": [
+      "Hook: airplane mode kills your app",
+      "Demo: edits queue locally and merge seamlessly",
+      "CTA: add KiteSDK and ship faster"
+    ]
+  }
+]

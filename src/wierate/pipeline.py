@@ -12,6 +12,7 @@ from wierate.compiler.fcpxml import write_fcpxml
 from wierate.compiler.ffmpeg import render_preview
 from wierate.config import BudgetGuardrails
 from wierate.models import (
+    CriticScore,
     ProjectBrief,
     RunReport,
     RunStatus,
@@ -19,6 +20,7 @@ from wierate.models import (
     ShotExecution,
 )
 from wierate.providers.base import ClipProvider, CriticProvider, DirectorProvider
+from wierate.qc import run_tech_qc
 
 
 class _TraceWriter:
@@ -106,13 +108,42 @@ def run_pipeline(
                 fps=storyboard.fps,
                 aspect_ratio=storyboard.aspect_ratio,
             )
-            score, critic_cost = critic.evaluate(
-                shot=active_shot,
-                brand=storyboard.brand_bible,
+            tech_qc = run_tech_qc(
                 asset=asset,
-                attempt=attempt_num,
-                min_pass_score=guardrails.min_pass_score,
+                shot=active_shot,
+                aspect_ratio=storyboard.aspect_ratio,
             )
+            trace.emit(
+                "tech_qc_evaluated",
+                shot_id=shot.shot_id,
+                attempt=attempt_num,
+                passed=tech_qc.passed,
+                skipped_ffprobe=tech_qc.skipped_ffprobe,
+                issues=tech_qc.issues,
+            )
+
+            if not tech_qc.passed:
+                # Fail fast before paying for multimodal AI vision critique.
+                score = CriticScore(
+                    match=0.0,
+                    visual_quality=0.0,
+                    continuity=0.0,
+                    passed=False,
+                    feedback="Technical QC failed: " + "; ".join(tech_qc.issues),
+                    refined_prompt=(
+                        f"{active_shot.visual_prompt} Ensure valid {storyboard.aspect_ratio} "
+                        f"framing and exact {active_shot.duration_seconds}s duration."
+                    ),
+                )
+                critic_cost = 0.0
+            else:
+                score, critic_cost = critic.evaluate(
+                    shot=active_shot,
+                    brand=storyboard.brand_bible,
+                    asset=asset,
+                    attempt=attempt_num,
+                    min_pass_score=guardrails.min_pass_score,
+                )
             latency_ms = round((time.perf_counter() - attempt_start) * 1000.0, 2)
             total_cost += asset.cost_usd + critic_cost
 

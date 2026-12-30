@@ -9,6 +9,7 @@ from pathlib import Path
 
 from wierate.compiler.ffmpeg import find_ffmpeg
 from wierate.config import BudgetGuardrails, Settings
+from wierate.evals import load_golden_briefs, run_eval_suite
 from wierate.models import ProjectBrief
 from wierate.pipeline import run_pipeline
 from wierate.providers.base import (
@@ -20,6 +21,7 @@ from wierate.providers.base import (
 from wierate.providers.gemini import GeminiCritic, GeminiDirector
 from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
 from wierate.providers.phai_worker import PhaiWorkerClipProvider
+from wierate.qc import find_ffprobe
 
 
 def _load_brief(path: Path) -> ProjectBrief:
@@ -61,9 +63,11 @@ def _resolve_critic(
 
 def _cmd_doctor(settings: Settings) -> int:
     ffmpeg_path = find_ffmpeg()
+    ffprobe_path = find_ffprobe()
     checks = {
         "python": sys.version.split()[0],
         "ffmpeg": ffmpeg_path or "missing (optional for FCPXML; required for preview.mp4)",
+        "ffprobe": ffprobe_path or "missing (optional; enables pre-critic media stream QC)",
         "gemini_api_key": "configured" if settings.gemini_api_key else "unset (mock mode active)",
         "phai_worker_url": "configured" if settings.phai_worker_url else "unset (mock mode active)",
         "budget": settings.budget.model_dump(),
@@ -123,6 +127,23 @@ def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _cmd_eval(args: argparse.Namespace, settings: Settings) -> int:
+    briefs = load_golden_briefs(Path(args.briefs))
+    director = _resolve_director(args.director, settings)
+    clip_provider = _resolve_clip_provider(args.clip, settings)
+    critic = _resolve_critic(args.critic, settings)
+    summary = run_eval_suite(
+        briefs=briefs,
+        output_dir=Path(args.out),
+        director=director,
+        clip_provider=clip_provider,
+        critic=critic,
+        budget=settings.budget,
+    )
+    print(summary.model_dump_json(indent=2))
+    return 0 if summary.passed_cases == summary.total_cases else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wierate",
@@ -156,6 +177,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="With mock critic, fail shot_02 once so you can inspect the refine->retry loop.",
     )
+
+    eval_parser = sub.add_parser(
+        "eval",
+        help="Run the golden brief eval harness and output a scored rubric summary.",
+    )
+    eval_parser.add_argument("briefs", help="Path to JSON array of golden ProjectBrief items.")
+    eval_parser.add_argument("--out", required=True, help="Output directory for eval artifacts.")
+    eval_parser.add_argument("--director", default="mock", choices=["mock", "gemini"])
+    eval_parser.add_argument("--clip", default="mock", choices=["mock", "phai_worker"])
+    eval_parser.add_argument("--critic", default="mock", choices=["mock", "gemini"])
     return parser
 
 
@@ -170,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_plan(args, settings)
         if args.command == "build":
             return _cmd_build(args, settings)
+        if args.command == "eval":
+            return _cmd_eval(args, settings)
         parser.error(f"Unknown command: {args.command}")
     except ProviderConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)

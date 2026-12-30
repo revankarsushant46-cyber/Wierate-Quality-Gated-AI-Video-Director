@@ -1,4 +1,4 @@
-"""Opt-in live Gemini Director & Vision Critic adapters (Sprint 2 target).
+"""Opt-in live Gemini Director & multimodal Vision Critic adapters.
 
 Dependencies (`google-genai`) are imported lazily so zero-cost mock mode and CI
 never require optional SDKs or API credentials.
@@ -7,16 +7,38 @@ never require optional SDKs or API credentials.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
+from wierate.compiler.frames import sample_keyframes
 from wierate.models import BrandBible, ClipAsset, CriticScore, ProjectBrief, ShotSpec, Storyboard
 from wierate.providers.base import ProviderConfigError
+
+# Approximate USD per 1M tokens (input, output) for transparent run-cost estimation.
+# Override or update as provider pricing changes.
+MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
+    "gemini-2.5-flash": (0.15, 0.60),
+    "gemini-2.5-flash-lite": (0.075, 0.30),
+    "gemini-2.5-pro": (1.25, 10.00),
+}
+DEFAULT_PRICING_PER_1M: tuple[float, float] = (0.30, 2.50)
+
+
+def estimate_gemini_cost(model: str, usage_metadata: Any) -> float:
+    """Compute estimated USD cost from a Gemini response's `usage_metadata`."""
+    if usage_metadata is None:
+        return 0.0
+    prompt_tokens = int(getattr(usage_metadata, "prompt_token_count", 0) or 0)
+    output_tokens = int(getattr(usage_metadata, "candidates_token_count", 0) or 0)
+    in_rate, out_rate = MODEL_PRICING_PER_1M.get(model, DEFAULT_PRICING_PER_1M)
+    cost = (prompt_tokens * in_rate + output_tokens * out_rate) / 1_000_000.0
+    return round(cost, 6)
 
 
 def _load_gemini_client(api_key: str | None) -> Any:
     if not api_key:
         raise ProviderConfigError(
-            "GEMINI_API_KEY is not set. Export GEMINI_API_KEY or use --director mock."
+            "GEMINI_API_KEY is not set. Export GEMINI_API_KEY or use --director/--critic mock."
         )
     try:
         from google import genai
@@ -27,19 +49,35 @@ def _load_gemini_client(api_key: str | None) -> Any:
     return genai.Client(api_key=api_key)
 
 
+def _build_image_parts(frame_bytes_list: list[bytes]) -> list[Any]:
+    """Convert PNG bytes into `google.genai.types.Part` objects lazily."""
+    if not frame_bytes_list:
+        return []
+    from google.genai import types
+
+    return [types.Part.from_bytes(data=data, mime_type="image/png") for data in frame_bytes_list]
+
+
 class GeminiDirector:
-    """Uses Gemini structured outputs to produce a typed Storyboard."""
+    """Uses Gemini structured outputs to produce a typed continuity Storyboard."""
 
     name = "gemini"
 
-    def __init__(self, api_key: str | None, model: str = "gemini-2.5-flash") -> None:
-        self._client = _load_gemini_client(api_key)
+    def __init__(
+        self,
+        api_key: str | None,
+        model: str = "gemini-2.5-flash",
+        *,
+        client: Any | None = None,
+    ) -> None:
+        self._client = client if client is not None else _load_gemini_client(api_key)
         self._model = model
 
     def plan(self, brief: ProjectBrief) -> tuple[Storyboard, float]:
         prompt = (
             "You are a senior commercial video director designing a developer product-launch "
-            "storyboard. Preserve strict visual continuity across shots using the BrandBible.\n\n"
+            "storyboard. Preserve strict visual continuity across shots using the BrandBible, "
+            "assign a shared continuity_anchor, and match the target_duration_seconds closely.\n\n"
             f"Brief JSON:\n{brief.model_dump_json(indent=2)}"
         )
         response = self._client.models.generate_content(
@@ -51,18 +89,26 @@ class GeminiDirector:
             },
         )
         storyboard = Storyboard.model_validate(json.loads(response.text))
-        # Conservative placeholder estimate; replaced with exact token pricing in Sprint 2.
-        return storyboard, 0.002
+        cost_usd = estimate_gemini_cost(self._model, getattr(response, "usage_metadata", None))
+        return storyboard, cost_usd
 
 
 class GeminiCritic:
-    """Placeholder live Gemini Vision critic; full frame-sampling lands in Sprint 2."""
+    """Multimodal Gemini Vision critic inspecting sampled PNG keyframes."""
 
     name = "gemini"
 
-    def __init__(self, api_key: str | None, model: str = "gemini-2.5-flash") -> None:
-        self._client = _load_gemini_client(api_key)
+    def __init__(
+        self,
+        api_key: str | None,
+        model: str = "gemini-2.5-flash",
+        *,
+        client: Any | None = None,
+        num_frames: int = 3,
+    ) -> None:
+        self._client = client if client is not None else _load_gemini_client(api_key)
         self._model = model
+        self._num_frames = num_frames
 
     def evaluate(
         self,
@@ -72,7 +118,50 @@ class GeminiCritic:
         attempt: int,
         min_pass_score: float,
     ) -> tuple[CriticScore, float]:
-        raise ProviderConfigError(
-            "Live GeminiCritic multimodal frame sampling is scheduled for Sprint 2 (v0.2.0). "
-            "Use --critic mock for now."
+        if asset.is_synthetic_placeholder:
+            raise ProviderConfigError(
+                "GeminiCritic requires real video frames, not a synthetic JSON placeholder. "
+                "Install FFmpeg / connect a worker, or use --critic mock."
+            )
+
+        frame_bytes = sample_keyframes(
+            Path(asset.file_path),
+            duration_seconds=asset.duration_seconds,
+            num_frames=self._num_frames,
         )
+        if not frame_bytes:
+            return (
+                CriticScore(
+                    match=0.0,
+                    visual_quality=0.0,
+                    continuity=0.0,
+                    passed=False,
+                    feedback=(
+                        "Could not sample keyframes from clip "
+                        "(is FFmpeg installed and clip valid?)."
+                    ),
+                    refined_prompt=shot.visual_prompt,
+                ),
+                0.0,
+            )
+
+        prompt = (
+            "You are a strict commercial video QA critic. Evaluate the sampled keyframes from "
+            f"attempt {attempt} against the ShotSpec and BrandBible. Set passed=true only if the "
+            f"average of (match, visual_quality, continuity) is >= {min_pass_score:.2f}. "
+            "If passed=false, supply a concise improved `refined_prompt` preserving brand style.\n"
+            f"\nShotSpec:\n{shot.model_dump_json(indent=2)}\n"
+            f"\nBrandBible:\n{brand.model_dump_json(indent=2)}"
+        )
+        contents: list[Any] = [prompt, *_build_image_parts(frame_bytes)]
+        response = self._client.models.generate_content(
+            model=self._model,
+            contents=contents,
+            config={
+                "response_mime_type": "application/json",
+                "response_schema": CriticScore,
+            },
+        )
+        score = CriticScore.model_validate(json.loads(response.text))
+        cost_usd = estimate_gemini_cost(self._model, getattr(response, "usage_metadata", None))
+        return score, cost_usd
