@@ -142,7 +142,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run full pipeline: plan -> generate/critique -> FCPXML + optional FFmpeg preview.",
     )
     build_parser_cmd.add_argument("brief", help="Path to ProjectBrief JSON file.")
-    build_parser_cmd.add_argument("--out", required=True, help="Output directory for run artifacts.")
+    build_parser_cmd.add_argument(
+        "--out", required=True, help="Output directory for run artifacts."
+    )
     build_parser_cmd.add_argument("--director", default="mock", choices=["mock", "gemini"])
     build_parser_cmd.add_argument("--clip", default="mock", choices=["mock", "phai_worker"])
     build_parser_cmd.add_argument("--critic", default="mock", choices=["mock", "gemini"])

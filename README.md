@@ -1,6 +1,10 @@
 # Wierate
 
-**A self-critiquing AI video director for developers building brand & product-showcase videos.**
+[![CI](https://github.com/revankarsushant46-cyber/Wierate-Quality-Gated-AI-Video-Director/actions/workflows/ci.yml/badge.svg)](https://github.com/revankarsushant46-cyber/Wierate-Quality-Gated-AI-Video-Director/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+
+**Quality-gated AI video director for developers building brand & product-showcase videos.**
 
 Turn a typed product brief into a continuity-aware storyboard, run a **budget-bounded Critic Loop** over generated clips, preview with direct **FFmpeg**, and export an editable **FCPXML 1.10 timeline** with AI review markers directly into **DaVinci Resolve Free**.
 

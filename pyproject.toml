@@ -24,6 +24,11 @@ dev = [
     "mypy>=1.11",
 ]
 
+[project.urls]
+Homepage = "https://github.com/revankarsushant46-cyber/Wierate-Quality-Gated-AI-Video-Director"
+Repository = "https://github.com/revankarsushant46-cyber/Wierate-Quality-Gated-AI-Video-Director"
+Issues = "https://github.com/revankarsushant46-cyber/Wierate-Quality-Gated-AI-Video-Director/issues"
+
 [project.scripts]
 wierate = "wierate.cli:main"
 
@@ -43,6 +48,10 @@ python_version = "3.11"
 strict = true
 mypy_path = "src"
 packages = ["wierate"]
+
+[[tool.mypy.overrides]]
+module = ["google.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

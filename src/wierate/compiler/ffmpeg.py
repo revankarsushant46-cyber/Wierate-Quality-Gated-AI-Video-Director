@@ -88,8 +88,11 @@ def render_preview(
         return None, "One or more clips are synthetic placeholder descriptors; skipped preview.mp4."
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    cmd = build_concat_command(ffmpeg_bin, clip_paths, output_path, fps=fps, aspect_ratio=aspect_ratio)
+    cmd = build_concat_command(
+        ffmpeg_bin, clip_paths, output_path, fps=fps, aspect_ratio=aspect_ratio
+    )
     result = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
-        return None, f"FFmpeg render failed (exit {result.returncode}): {result.stderr.strip()[:400]}"
+        err = result.stderr.strip()[:400]
+        return None, f"FFmpeg render failed (exit {result.returncode}): {err}"
     return output_path, None
