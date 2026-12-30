@@ -46,23 +46,23 @@ def build_fcpxml(storyboard: Storyboard, executions: list[ShotExecution]) -> str
     for index, ex in enumerate(executions, start=2):
         asset_id = f"r{index}"
         asset_ids[ex.shot.shot_id] = asset_id
-        selected = ex.selected.asset
+        selected_asset = ex.selected.asset
         asset_el = SubElement(
             resources,
             "asset",
             id=asset_id,
             name=ex.shot.shot_id,
             start="0s",
-            duration=_rational_seconds(selected.duration_seconds, fps),
+            duration=_rational_seconds(selected_asset.duration_seconds, fps),
             hasVideo="1",
-            hasAudio="1" if selected.has_native_audio else "0",
+            hasAudio="1" if selected_asset.has_native_audio else "0",
             format="r1",
         )
         SubElement(
             asset_el,
             "media-rep",
             kind="original-media",
-            src=_file_uri(selected.file_path),
+            src=_file_uri(selected_asset.file_path),
         )
 
     library = SubElement(root, "library")
@@ -81,7 +81,7 @@ def build_fcpxml(storyboard: Storyboard, executions: list[ShotExecution]) -> str
     timeline_cursor = 0.0
     for ex in executions:
         shot = ex.shot
-        selected = ex.selected
+        selected_attempt = ex.selected
         clip_duration = _rational_seconds(shot.duration_seconds, fps)
         clip_el = SubElement(
             spine,
@@ -98,8 +98,8 @@ def build_fcpxml(storyboard: Storyboard, executions: list[ShotExecution]) -> str
         status_label = "REVIEW" if ex.flagged_for_review else "PASS"
         note = (
             ex.review_note
-            or f"score={selected.critic.overall_score} attempts={len(ex.attempts)} "
-            f"| {selected.critic.feedback}"
+            or f"score={selected_attempt.critic.overall_score} attempts={len(ex.attempts)} "
+            f"| {selected_attempt.critic.feedback}"
         )
         SubElement(
             clip_el,
