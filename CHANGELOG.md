@@ -3,6 +3,16 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-31
+
+### Added
+- Deterministic pre-critic technical QC gate (`src/wierate/qc.py`) validating file existence, non-empty size, `ffprobe` container readability, orientation match, duration tolerance, and optional audio presence — short-circuiting paid LLM critique on broken clips.
+- Safe FFmpeg keyframe sampler (`src/wierate/compiler/frames.py`) extracting evenly spaced interior PNG frames (`shell=False`).
+- Live `GeminiDirector` token-cost estimation (`MODEL_PRICING_PER_1M`) and multimodal frame-sampling `GeminiCritic` in `src/wierate/providers/gemini.py`.
+- Golden brief evaluation harness (`evals/golden_briefs.json`, `src/wierate/evals.py`) and `wierate eval` CLI command.
+- `ffprobe` check added to `wierate doctor`.
+- Offline tests for technical QC (`tests/test_qc.py`), Gemini adapters (`tests/test_gemini.py`), and eval suite (`tests/test_evals.py`).
+
 ## [0.1.0] - 2026-12-30
 
 ### Added

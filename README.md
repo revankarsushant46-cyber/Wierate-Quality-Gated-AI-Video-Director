@@ -51,9 +51,10 @@ wierate build examples/product_launch.json --out runs/retry-demo --simulate-retr
 
 | Command | Description |
 | :--- | :--- |
-| `wierate doctor` | Checks Python, Pydantic, FFmpeg, and optional provider env vars |
+| `wierate doctor` | Checks Python, Pydantic, FFmpeg, FFprobe, and optional provider env vars |
 | `wierate plan <brief.json>` | Generates and validates `storyboard.json` without generating clips |
-| `wierate build <brief.json> --out <dir>` | Executes full plan → generate/critic loop → FCPXML + optional FFmpeg preview |
+| `wierate build <brief.json> --out <dir>` | Executes full plan → tech QC → critic loop → FCPXML + optional FFmpeg preview |
+| `wierate eval <golden.json> --out <dir>` | Grades a director/critic combo against golden product briefs & rubrics |
 
 ## Remote Colab T4 Worker (`RFC-002`)
 

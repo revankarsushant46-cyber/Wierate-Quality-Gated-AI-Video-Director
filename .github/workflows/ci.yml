@@ -64,6 +64,7 @@ jobs:
       - name: Smoke run vertical slice & validate generated FCPXML
         run: |
           wierate doctor
+          wierate eval evals/golden_briefs.json --out /tmp/wierate-eval
           wierate build examples/product_launch.json --out /tmp/wierate-smoke --simulate-retry
           python - <<'PY'
           import json
