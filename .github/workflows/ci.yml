@@ -79,5 +79,8 @@ jobs:
           clips = root.findall(".//spine/asset-clip")
           assert len(clips) == 4
           assert clips[0].attrib["offset"] == "0s"
-          print("Smoke run artifacts & FCPXML 1.10 verified.")
+          assert (out / "timeline.otio").is_file()
+          otio = json.loads((out / "timeline.otio").read_text(encoding="utf-8"))
+          assert otio["OTIO_SCHEMA"] == "Timeline.1"
+          print("Smoke run artifacts, FCPXML 1.10 & OTIO Timeline.1 verified.")
           PY

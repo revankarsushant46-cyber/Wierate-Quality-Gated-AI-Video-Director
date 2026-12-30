@@ -37,13 +37,17 @@ def _resolve_director(name: str, settings: Settings) -> DirectorProvider:
     raise ProviderConfigError(f"Unknown director provider: {name!r}")
 
 
-def _resolve_clip_provider(name: str, settings: Settings) -> ClipProvider:
+def _resolve_clip_provider(
+    name: str, settings: Settings, *, worker_mode: str = "sync"
+) -> ClipProvider:
     if name == "mock":
         return MockClipProvider()
     if name == "phai_worker":
+        mode = "async" if worker_mode == "async" else "sync"
         return PhaiWorkerClipProvider(
             worker_url=settings.phai_worker_url,
             token=settings.phai_worker_token,
+            mode=mode,  # type: ignore[arg-type]
         )
     raise ProviderConfigError(f"Unknown clip provider: {name!r}")
 
@@ -93,7 +97,9 @@ def _cmd_plan(args: argparse.Namespace, settings: Settings) -> int:
 def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
     brief = _load_brief(Path(args.brief))
     director = _resolve_director(args.director, settings)
-    clip_provider = _resolve_clip_provider(args.clip, settings)
+    clip_provider = _resolve_clip_provider(
+        args.clip, settings, worker_mode=getattr(args, "worker_mode", "sync")
+    )
     critic = _resolve_critic(args.critic, settings, simulate_retry=args.simulate_retry)
     budget = BudgetGuardrails(
         max_retries_per_shot=args.max_retries
@@ -130,7 +136,9 @@ def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
 def _cmd_eval(args: argparse.Namespace, settings: Settings) -> int:
     briefs = load_golden_briefs(Path(args.briefs))
     director = _resolve_director(args.director, settings)
-    clip_provider = _resolve_clip_provider(args.clip, settings)
+    clip_provider = _resolve_clip_provider(
+        args.clip, settings, worker_mode=getattr(args, "worker_mode", "sync")
+    )
     critic = _resolve_critic(args.critic, settings)
     summary = run_eval_suite(
         briefs=briefs,
@@ -168,6 +176,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build_parser_cmd.add_argument("--director", default="mock", choices=["mock", "gemini"])
     build_parser_cmd.add_argument("--clip", default="mock", choices=["mock", "phai_worker"])
+    build_parser_cmd.add_argument(
+        "--worker-mode",
+        default="sync",
+        choices=["sync", "async"],
+        help="Use async /jobs polling for slow diffusion workers (RFC-003).",
+    )
     build_parser_cmd.add_argument("--critic", default="mock", choices=["mock", "gemini"])
     build_parser_cmd.add_argument("--max-retries", type=int, default=None)
     build_parser_cmd.add_argument("--max-cost", type=float, default=None)
