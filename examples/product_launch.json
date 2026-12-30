@@ -1,0 +1,23 @@
+{
+  "project_name": "PulseCLI Launch",
+  "product_name": "PulseCLI",
+  "tagline": "Ship logs, traces, and alerts straight from your terminal.",
+  "audience": "Backend and DevOps engineers",
+  "goal": "product_launch",
+  "aspect_ratio": "16:9",
+  "fps": 30,
+  "target_duration_seconds": 16,
+  "brand_bible": {
+    "primary_color": "#0F172A",
+    "accent_color": "#22D3EE",
+    "visual_style": "Clean dark-mode product cinematography, crisp geometric motion, subtle glass reflections",
+    "tone": "Confident, minimal, developer-native",
+    "audio_direction": "Tight synth pulse with crisp UI clicks and confident voiceover"
+  },
+  "key_beats": [
+    "Hook: terminal chaos vs a single instant command",
+    "Demo: live latency spike spotted in under 2 seconds",
+    "Proof: zero-config OpenTelemetry export",
+    "CTA: install PulseCLI in one command"
+  ]
+}

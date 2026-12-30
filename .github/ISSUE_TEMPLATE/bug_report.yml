@@ -1,0 +1,23 @@
+name: Bug Report
+description: Report a reproducible bug in ShotGraph
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Include CLI command, provider flags, and sanitized brief if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `shotgraph doctor`
+      render: text

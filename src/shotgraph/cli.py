@@ -1,0 +1,179 @@
+"""Developer-first CLI entrypoint for ShotGraph (`doctor`, `plan`, `build`)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from shotgraph.compiler.ffmpeg import find_ffmpeg
+from shotgraph.config import BudgetGuardrails, Settings
+from shotgraph.models import ProjectBrief
+from shotgraph.pipeline import run_pipeline
+from shotgraph.providers.base import (
+    ClipProvider,
+    CriticProvider,
+    DirectorProvider,
+    ProviderConfigError,
+)
+from shotgraph.providers.gemini import GeminiCritic, GeminiDirector
+from shotgraph.providers.mock import MockClipProvider, MockCritic, MockDirector
+from shotgraph.providers.phai_worker import PhaiWorkerClipProvider
+
+
+def _load_brief(path: Path) -> ProjectBrief:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return ProjectBrief.model_validate(raw)
+
+
+def _resolve_director(name: str, settings: Settings) -> DirectorProvider:
+    if name == "mock":
+        return MockDirector()
+    if name == "gemini":
+        return GeminiDirector(api_key=settings.gemini_api_key, model=settings.gemini_model)
+    raise ProviderConfigError(f"Unknown director provider: {name!r}")
+
+
+def _resolve_clip_provider(name: str, settings: Settings) -> ClipProvider:
+    if name == "mock":
+        return MockClipProvider()
+    if name == "phai_worker":
+        return PhaiWorkerClipProvider(
+            worker_url=settings.phai_worker_url,
+            token=settings.phai_worker_token,
+        )
+    raise ProviderConfigError(f"Unknown clip provider: {name!r}")
+
+
+def _resolve_critic(
+    name: str,
+    settings: Settings,
+    simulate_retry: bool = False,
+) -> CriticProvider:
+    if name == "mock":
+        fail_once = {"shot_02"} if simulate_retry else set()
+        return MockCritic(fail_shots_on_attempt_1=fail_once)
+    if name == "gemini":
+        return GeminiCritic(api_key=settings.gemini_api_key, model=settings.gemini_model)
+    raise ProviderConfigError(f"Unknown critic provider: {name!r}")
+
+
+def _cmd_doctor(settings: Settings) -> int:
+    ffmpeg_path = find_ffmpeg()
+    checks = {
+        "python": sys.version.split()[0],
+        "ffmpeg": ffmpeg_path or "missing (optional for FCPXML; required for preview.mp4)",
+        "gemini_api_key": "configured" if settings.gemini_api_key else "unset (mock mode active)",
+        "phai_worker_url": "configured" if settings.phai_worker_url else "unset (mock mode active)",
+        "budget": settings.budget.model_dump(),
+    }
+    print(json.dumps(checks, indent=2))
+    return 0
+
+
+def _cmd_plan(args: argparse.Namespace, settings: Settings) -> int:
+    brief = _load_brief(Path(args.brief))
+    director = _resolve_director(args.director, settings)
+    storyboard, cost = director.plan(brief)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(storyboard.model_dump_json(indent=2), encoding="utf-8")
+        print(f"Wrote storyboard ({len(storyboard.shots)} shots, ${cost:.4f}) -> {out_path}")
+    else:
+        print(storyboard.model_dump_json(indent=2))
+    return 0
+
+
+def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
+    brief = _load_brief(Path(args.brief))
+    director = _resolve_director(args.director, settings)
+    clip_provider = _resolve_clip_provider(args.clip, settings)
+    critic = _resolve_critic(args.critic, settings, simulate_retry=args.simulate_retry)
+    budget = BudgetGuardrails(
+        max_retries_per_shot=args.max_retries
+        if args.max_retries is not None
+        else settings.budget.max_retries_per_shot,
+        max_total_cost_usd=args.max_cost
+        if args.max_cost is not None
+        else settings.budget.max_total_cost_usd,
+        min_pass_score=settings.budget.min_pass_score,
+    )
+
+    report = run_pipeline(
+        brief=brief,
+        output_dir=Path(args.out),
+        director=director,
+        clip_provider=clip_provider,
+        critic=critic,
+        budget=budget,
+        render_mp4=not args.no_render,
+    )
+    summary = {
+        "status": report.status,
+        "shots": f"{report.passed_shots}/{report.total_shots} passed",
+        "attempts": report.total_attempts,
+        "total_cost_usd": report.total_cost_usd,
+        "elapsed_ms": report.elapsed_ms,
+        "artifacts": report.artifacts,
+        "warnings": report.warnings,
+    }
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="shotgraph",
+        description="Self-critiquing AI video director & DaVinci Resolve Free FCPXML compiler.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("doctor", help="Check local toolchain and optional provider configuration.")
+
+    plan_parser = sub.add_parser("plan", help="Generate a typed Storyboard JSON from a brief.")
+    plan_parser.add_argument("brief", help="Path to ProjectBrief JSON file.")
+    plan_parser.add_argument("--director", default="mock", choices=["mock", "gemini"])
+    plan_parser.add_argument("--out", default=None, help="Optional output file path.")
+
+    build_parser_cmd = sub.add_parser(
+        "build",
+        help="Run full pipeline: plan -> generate/critique -> FCPXML + optional FFmpeg preview.",
+    )
+    build_parser_cmd.add_argument("brief", help="Path to ProjectBrief JSON file.")
+    build_parser_cmd.add_argument("--out", required=True, help="Output directory for run artifacts.")
+    build_parser_cmd.add_argument("--director", default="mock", choices=["mock", "gemini"])
+    build_parser_cmd.add_argument("--clip", default="mock", choices=["mock", "phai_worker"])
+    build_parser_cmd.add_argument("--critic", default="mock", choices=["mock", "gemini"])
+    build_parser_cmd.add_argument("--max-retries", type=int, default=None)
+    build_parser_cmd.add_argument("--max-cost", type=float, default=None)
+    build_parser_cmd.add_argument("--no-render", action="store_true")
+    build_parser_cmd.add_argument(
+        "--simulate-retry",
+        action="store_true",
+        help="With mock critic, fail shot_02 once so you can inspect the refine->retry loop.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    settings = Settings.from_env()
+    try:
+        if args.command == "doctor":
+            return _cmd_doctor(settings)
+        if args.command == "plan":
+            return _cmd_plan(args, settings)
+        if args.command == "build":
+            return _cmd_build(args, settings)
+        parser.error(f"Unknown command: {args.command}")
+    except ProviderConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

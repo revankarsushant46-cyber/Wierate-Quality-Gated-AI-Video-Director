@@ -1,0 +1,220 @@
+"""End-to-end ShotGraph pipeline orchestrator with bounded critic loop and tracing."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from shotgraph.compiler.fcpxml import write_fcpxml
+from shotgraph.compiler.ffmpeg import render_preview
+from shotgraph.config import BudgetGuardrails
+from shotgraph.models import (
+    ProjectBrief,
+    RunReport,
+    RunStatus,
+    ShotAttempt,
+    ShotExecution,
+)
+from shotgraph.providers.base import ClipProvider, CriticProvider, DirectorProvider
+
+
+class _TraceWriter:
+    """Append-only structured JSONL logger for every pipeline event."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text("", encoding="utf-8")
+
+    def emit(self, event: str, **fields: Any) -> None:
+        payload = {
+            "ts": datetime.now(UTC).isoformat(),
+            "event": event,
+            **fields,
+        }
+        with self._path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload) + "\n")
+
+
+def run_pipeline(
+    brief: ProjectBrief,
+    output_dir: Path,
+    director: DirectorProvider,
+    clip_provider: ClipProvider,
+    critic: CriticProvider,
+    budget: BudgetGuardrails | None = None,
+    render_mp4: bool = True,
+) -> RunReport:
+    """Execute plan -> generate/critique loop -> FCPXML + optional FFmpeg compile."""
+    guardrails = budget or BudgetGuardrails()
+    started = time.perf_counter()
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    clips_dir = output_dir / "clips"
+    trace_path = output_dir / "trace.jsonl"
+    storyboard_path = output_dir / "storyboard.json"
+    fcpxml_path = output_dir / "timeline.fcpxml"
+    report_path = output_dir / "run_report.json"
+
+    trace = _TraceWriter(trace_path)
+    trace.emit("pipeline_started", project_name=brief.project_name, budget=guardrails.model_dump())
+
+    storyboard, director_cost = director.plan(brief)
+    storyboard_path.write_text(storyboard.model_dump_json(indent=2), encoding="utf-8")
+    trace.emit(
+        "storyboard_planned",
+        provider=director.name,
+        shot_count=len(storyboard.shots),
+        cost_usd=director_cost,
+    )
+
+    total_cost = director_cost
+    warnings: list[str] = []
+    executions: list[ShotExecution] = []
+    status: RunStatus = "completed"
+
+    for shot in storyboard.shots:
+        active_shot = shot.model_copy(deep=True)
+        attempts: list[ShotAttempt] = []
+        passed = False
+        max_attempts = guardrails.max_retries_per_shot + 1
+
+        for attempt_num in range(1, max_attempts + 1):
+            if attempt_num > 1 and total_cost >= guardrails.max_total_cost_usd > 0:
+                status = "budget_exceeded"
+                warnings.append(
+                    f"Budget cap ${guardrails.max_total_cost_usd:.2f} reached before retrying "
+                    f"{shot.shot_id} (attempt {attempt_num})."
+                )
+                trace.emit(
+                    "budget_cap_hit",
+                    shot_id=shot.shot_id,
+                    total_cost_usd=round(total_cost, 6),
+                    max_total_cost_usd=guardrails.max_total_cost_usd,
+                )
+                break
+
+            attempt_start = time.perf_counter()
+            asset = clip_provider.generate(
+                shot=active_shot,
+                brand=storyboard.brand_bible,
+                output_dir=clips_dir,
+                attempt=attempt_num,
+                fps=storyboard.fps,
+                aspect_ratio=storyboard.aspect_ratio,
+            )
+            score, critic_cost = critic.evaluate(
+                shot=active_shot,
+                brand=storyboard.brand_bible,
+                asset=asset,
+                attempt=attempt_num,
+                min_pass_score=guardrails.min_pass_score,
+            )
+            latency_ms = round((time.perf_counter() - attempt_start) * 1000.0, 2)
+            total_cost += asset.cost_usd + critic_cost
+
+            attempts.append(
+                ShotAttempt(
+                    attempt=attempt_num,
+                    asset=asset,
+                    critic=score,
+                    critic_cost_usd=critic_cost,
+                    latency_ms=latency_ms,
+                )
+            )
+            trace.emit(
+                "shot_evaluated",
+                shot_id=shot.shot_id,
+                attempt=attempt_num,
+                overall_score=score.overall_score,
+                passed=score.passed,
+                cost_usd=round(asset.cost_usd + critic_cost, 6),
+                latency_ms=latency_ms,
+            )
+
+            if score.passed and score.overall_score >= guardrails.min_pass_score:
+                passed = True
+                break
+
+            if attempt_num < max_attempts and score.refined_prompt:
+                active_shot = active_shot.model_copy(update={"visual_prompt": score.refined_prompt})
+                trace.emit("prompt_refined", shot_id=shot.shot_id, next_attempt=attempt_num + 1)
+
+        best = max(attempts, key=lambda item: item.critic.overall_score)
+        flagged = not passed
+        review_note = None
+        if flagged:
+            if status == "completed":
+                status = "partial"
+            review_note = (
+                f"Did not pass QC after {len(attempts)} attempt(s); selected best "
+                f"(attempt {best.attempt}, score={best.critic.overall_score}). "
+                f"Reason: {best.critic.feedback}"
+            )
+            warnings.append(f"{shot.shot_id}: {review_note}")
+
+        executions.append(
+            ShotExecution(
+                shot=shot,
+                attempts=attempts,
+                selected_attempt=best.attempt,
+                passed_qc=passed,
+                flagged_for_review=flagged,
+                review_note=review_note,
+            )
+        )
+
+    write_fcpxml(storyboard, executions, fcpxml_path)
+    artifacts: dict[str, str] = {
+        "storyboard": str(storyboard_path),
+        "fcpxml": str(fcpxml_path),
+        "trace": str(trace_path),
+        "report": str(report_path),
+    }
+
+    if render_mp4:
+        selected_paths = [Path(ex.selected.asset.file_path) for ex in executions]
+        preview_path, render_warning = render_preview(
+            clip_paths=selected_paths,
+            output_path=output_dir / "preview.mp4",
+            fps=storyboard.fps,
+            aspect_ratio=storyboard.aspect_ratio,
+        )
+        if preview_path is not None:
+            artifacts["preview_mp4"] = str(preview_path)
+        elif render_warning:
+            warnings.append(render_warning)
+            trace.emit("preview_skipped", reason=render_warning)
+
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+    report = RunReport(
+        project_name=storyboard.project_name,
+        status=status,
+        director_provider=director.name,
+        clip_provider=clip_provider.name,
+        critic_provider=critic.name,
+        total_shots=len(executions),
+        passed_shots=sum(1 for ex in executions if ex.passed_qc),
+        flagged_shots=sum(1 for ex in executions if ex.flagged_for_review),
+        total_attempts=sum(len(ex.attempts) for ex in executions),
+        total_cost_usd=round(total_cost, 6),
+        director_cost_usd=round(director_cost, 6),
+        duration_seconds=storyboard.total_duration_seconds,
+        elapsed_ms=elapsed_ms,
+        artifacts=artifacts,
+        warnings=warnings,
+        executions=executions,
+    )
+    report_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    trace.emit(
+        "pipeline_finished",
+        status=report.status,
+        total_cost_usd=report.total_cost_usd,
+        passed_shots=report.passed_shots,
+        flagged_shots=report.flagged_shots,
+        elapsed_ms=elapsed_ms,
+    )
+    return report
