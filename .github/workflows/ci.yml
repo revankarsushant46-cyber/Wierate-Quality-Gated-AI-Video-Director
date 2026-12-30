@@ -38,8 +38,7 @@ jobs:
       - name: Lint (ruff check)
         run: ruff check src tests
 
-      - name: Format check (advisory until local ruff format pass)
-        continue-on-error: true
+      - name: Format check (ruff format --check)
         run: ruff format --check src tests
 
       - name: Type check (mypy --strict)

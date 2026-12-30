@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "wierate"
 version = "0.1.0"
 description = "Wierate — Quality-gated AI video director with closed-loop critic retries, FFmpeg previews, and DaVinci Resolve Free FCPXML export."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "Wierate Contributors" }]
 dependencies = [
