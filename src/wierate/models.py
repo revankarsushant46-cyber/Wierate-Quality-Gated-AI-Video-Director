@@ -63,10 +63,15 @@ class ShotSpec(BaseModel):
     title: str = Field(min_length=1)
     duration_seconds: float = Field(gt=0.0, le=30.0)
     visual_prompt: str = Field(min_length=5)
+    shot_size: str = Field(default="MS")
     camera_direction: str = Field(default="Locked-off medium frame")
+    lighting_mood: str = Field(default="")
+    transition_in: str = Field(default="cut")
+    pacing_note: str = Field(default="")
     audio_cue: str = Field(default="")
     narration: str = Field(default="")
     continuity_anchor: str = Field(default="")
+    visual_anchor_ref: str = Field(default="")
     depends_on: list[str] = Field(default_factory=list)
 
 

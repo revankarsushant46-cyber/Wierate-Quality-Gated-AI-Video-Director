@@ -29,15 +29,47 @@ class MockDirector:
         shots: list[ShotSpec] = []
         anchor = f"{brief.product_name} hero motif in {brief.brand_bible.accent_color}"
 
+        # Commercial shot progression (size, camera move, lighting, transition, pacing)
+        archetypes: list[tuple[str, str, str, str, str]] = [
+            (
+                "ECU",
+                "Fast push-in macro",
+                f"Low-key chiaroscuro with crisp {brief.brand_bible.accent_color} rim light",
+                "fade_black",
+                "Snap open within 0.3s to earn retention",
+            ),
+            (
+                "MS",
+                "Smooth lateral dolly left-to-right",
+                "High-contrast key light with subtle dark-glass specular reflections",
+                "match_cut",
+                "Hold hero action long enough to read clearly",
+            ),
+            (
+                "CU",
+                "Controlled tilt-up tracking reveal",
+                f"Clean directional studio key accented by {brief.brand_bible.accent_color} glow",
+                "whip_pan",
+                "Build momentum on proof beat before CTA",
+            ),
+            (
+                "WS",
+                "Slow confident pull-back to locked end card",
+                "Balanced dark studio wash isolating product wordmark and tagline",
+                "cross_dissolve",
+                "Settle 1.0s on final frame for clean read",
+            ),
+        ]
+
         for idx, beat in enumerate(brief.key_beats):
             shot_id = f"shot_{idx + 1:02d}"
-            camera = (
-                "Fast push-in macro"
-                if idx == 0
-                else "Smooth lateral dolly"
-                if idx < beat_count - 1
-                else "Confident slow zoom-out to end card"
-            )
+            if idx == beat_count - 1:
+                shot_size, camera, lighting, transition, pacing = archetypes[-1]
+            else:
+                shot_size, camera, lighting, transition, pacing = archetypes[
+                    idx % (len(archetypes) - 1)
+                ]
+            prev_id = f"shot_{idx:02d}" if idx > 0 else ""
             shots.append(
                 ShotSpec(
                     shot_id=shot_id,
@@ -45,15 +77,22 @@ class MockDirector:
                     title=beat.split(":")[0].strip()[:48],
                     duration_seconds=max(1.0, per_shot),
                     visual_prompt=(
-                        f"{brief.brand_bible.visual_style}. Product: {brief.product_name}. "
-                        f"Beat: {beat}. Palette: {brief.brand_bible.primary_color} background "
-                        f"with {brief.brand_bible.accent_color} accents."
+                        f"[{shot_size}] {brief.brand_bible.visual_style}. "
+                        f"Product: {brief.product_name}. Beat: {beat}. "
+                        f"Lighting: {lighting}. Camera: {camera}. "
+                        f"Background {brief.brand_bible.primary_color} with restrained "
+                        f"{brief.brand_bible.accent_color} highlights. Zero generic stock tropes."
                     ),
+                    shot_size=shot_size,
                     camera_direction=camera,
+                    lighting_mood=lighting,
+                    transition_in=transition,
+                    pacing_note=pacing,
                     audio_cue=brief.brand_bible.audio_direction,
                     narration=beat if idx < beat_count - 1 else brief.tagline,
                     continuity_anchor=anchor,
-                    depends_on=[f"shot_{idx:02d}"] if idx > 0 else [],
+                    visual_anchor_ref=f"{prev_id}:last_frame" if prev_id else "hero_seed",
+                    depends_on=[prev_id] if prev_id else [],
                 )
             )
 

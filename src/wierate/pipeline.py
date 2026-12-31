@@ -257,7 +257,7 @@ def run_pipeline(
         executions=executions,
     )
     report_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
-    write_report_html(report, html_report_path)
+    write_report_html(report, html_report_path, brand_bible=storyboard.brand_bible)
     trace.emit(
         "pipeline_finished",
         status=report.status,
