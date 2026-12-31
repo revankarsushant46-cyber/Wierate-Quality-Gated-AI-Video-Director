@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from wierate.compiler.edl import write_markers_edl
 from wierate.compiler.fcpxml import write_fcpxml
 from wierate.compiler.ffmpeg import render_preview
 from wierate.compiler.otio import write_otio
@@ -62,6 +63,7 @@ def run_pipeline(
     storyboard_path = output_dir / "storyboard.json"
     fcpxml_path = output_dir / "timeline.fcpxml"
     otio_path = output_dir / "timeline.otio"
+    markers_edl_path = output_dir / "markers.edl"
     report_path = output_dir / "run_report.json"
 
     trace = _TraceWriter(trace_path)
@@ -204,10 +206,12 @@ def run_pipeline(
 
     write_fcpxml(storyboard, executions, fcpxml_path)
     write_otio(storyboard, executions, otio_path)
+    write_markers_edl(storyboard, executions, markers_edl_path)
     artifacts: dict[str, str] = {
         "storyboard": str(storyboard_path),
         "fcpxml": str(fcpxml_path),
         "otio": str(otio_path),
+        "markers_edl": str(markers_edl_path),
         "trace": str(trace_path),
         "report": str(report_path),
     }
