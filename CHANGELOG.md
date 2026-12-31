@@ -3,6 +3,15 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-31
+
+### Added
+- SubRip subtitle compiler (`src/wierate/compiler/srt.py`) emitting `captions.srt` compatible with DaVinci Resolve Free and social platforms.
+- Self-contained dark-mode HTML Run Report dashboard (`src/wierate/compiler/report_html.py`) with strict `html.escape` XSS protection (`report.html`).
+- Optional Pexels stock B-roll clip provider (`src/wierate/providers/pexels.py`, `--clip stock`, `PEXELS_API_KEY`) for zero-GPU comparisons against `MoneyPrinterTurbo`.
+- Clean CLI error handling for `WorkerRequestError` (exit code `2`, no raw traceback) and `pexels_api_key` status in `wierate doctor`.
+- Offline tests: `tests/test_srt.py`, `tests/test_report_html.py`, and `tests/test_pexels.py`.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

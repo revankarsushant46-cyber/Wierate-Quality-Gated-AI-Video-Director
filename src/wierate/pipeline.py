@@ -12,6 +12,8 @@ from wierate.compiler.edl import write_markers_edl
 from wierate.compiler.fcpxml import write_fcpxml
 from wierate.compiler.ffmpeg import render_preview
 from wierate.compiler.otio import write_otio
+from wierate.compiler.report_html import write_report_html
+from wierate.compiler.srt import write_srt
 from wierate.config import BudgetGuardrails
 from wierate.models import (
     CriticScore,
@@ -64,6 +66,8 @@ def run_pipeline(
     fcpxml_path = output_dir / "timeline.fcpxml"
     otio_path = output_dir / "timeline.otio"
     markers_edl_path = output_dir / "markers.edl"
+    srt_path = output_dir / "captions.srt"
+    html_report_path = output_dir / "report.html"
     report_path = output_dir / "run_report.json"
 
     trace = _TraceWriter(trace_path)
@@ -207,11 +211,14 @@ def run_pipeline(
     write_fcpxml(storyboard, executions, fcpxml_path)
     write_otio(storyboard, executions, otio_path)
     write_markers_edl(storyboard, executions, markers_edl_path)
+    write_srt(executions, srt_path)
     artifacts: dict[str, str] = {
         "storyboard": str(storyboard_path),
         "fcpxml": str(fcpxml_path),
         "otio": str(otio_path),
         "markers_edl": str(markers_edl_path),
+        "captions_srt": str(srt_path),
+        "report_html": str(html_report_path),
         "trace": str(trace_path),
         "report": str(report_path),
     }
@@ -250,6 +257,7 @@ def run_pipeline(
         executions=executions,
     )
     report_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    write_report_html(report, html_report_path)
     trace.emit(
         "pipeline_finished",
         status=report.status,
