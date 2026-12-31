@@ -47,9 +47,13 @@ _CSS = """
 html, body {
   margin: 0; padding: 0; width: 100%; min-height: 100%;
   background: var(--bg); color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  font-family: "Segoe UI Variable Text", "Inter", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   line-height: 1.55;
+}
+h1, h2, h3, .brand-name, .kpi-val, .frame-title {
+  font-family: "Segoe UI Variable Display", "Inter", "SF Pro Display", system-ui, sans-serif;
 }
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -147,9 +151,10 @@ html, body {
 .surface {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 28px 32px;
   margin-bottom: 24px;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04);
 }
 .surface-title {
   display: flex; justify-content: space-between; align-items: center;
@@ -167,7 +172,8 @@ html, body {
 }
 .kpi {
   background: var(--surface); border: 1px solid var(--line);
-  border-radius: 6px; padding: 22px 24px;
+  border-radius: 8px; padding: 22px 24px;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04);
 }
 .kpi-val {
   margin-top: 8px; font-size: 32px; font-weight: 700;
@@ -216,23 +222,52 @@ html, body {
 @media (max-width: 540px) { .shot-grid { grid-template-columns: 1fr; } }
 .shot-card {
   background: var(--surface); border: 1px solid var(--line);
-  border-radius: 6px; overflow: hidden; display: flex; flex-direction: column;
+  border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 1px 3px rgba(9, 9, 11, 0.05);
 }
 .shot-frame {
-  padding: 22px 24px; background: var(--ink); color: #FFFFFF;
+  padding: 16px 18px; color: #FFFFFF;
   display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 156px; position: relative;
+  aspect-ratio: 16 / 8.2; position: relative; overflow: hidden;
+  border-bottom: 1px solid var(--line);
 }
-.shot-frame-bar {
+.vf {
+  position: absolute; width: 12px; height: 12px;
+  border-color: rgba(255, 255, 255, 0.45); border-style: solid; pointer-events: none;
+}
+.vf-tl { top: 10px; left: 10px; border-width: 1.5px 0 0 1.5px; }
+.vf-tr { top: 10px; right: 10px; border-width: 1.5px 1.5px 0 0; }
+.vf-bl { bottom: 10px; left: 10px; border-width: 0 0 1.5px 1.5px; }
+.vf-br { bottom: 10px; right: 10px; border-width: 0 1.5px 1.5px 0; }
+.shot-frame-bar, .shot-frame-bot {
   display: flex; justify-content: space-between; align-items: center;
-  font-size: 11px; color: #D4D4D8;
+  font-size: 10.5px; color: #E4E4E7; position: relative; z-index: 1;
 }
 .shot-tag {
   background: var(--yellow); color: var(--ink); font-weight: 800;
-  padding: 2px 7px; border-radius: 2px; font-size: 10px;
+  padding: 2px 7px; border-radius: 3px; font-size: 10px; letter-spacing: 0.06em;
 }
-.shot-frame h3 { margin: 16px 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-.shot-cam { font-size: 12px; color: #D4D4D8; }
+.shot-size-pill {
+  background: rgba(9, 9, 11, 0.65); border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 2px 7px; border-radius: 3px; font-size: 10px; color: #FFFFFF; font-weight: 600;
+}
+.shot-frame-mid { position: relative; z-index: 1; padding: 6px 4px; }
+.frame-title {
+  margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -0.025em;
+  color: #FFFFFF; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+}
+.shot-cam { font-size: 11.5px; color: #E4E4E7; margin-top: 3px; }
+/* Overview visual score chart */
+.ov-chart { display: flex; flex-direction: column; gap: 12px; }
+.ov-row {
+  display: grid; grid-template-columns: 160px minmax(0, 1fr) 56px;
+  align-items: center; gap: 14px; font-size: 13px;
+}
+@media (max-width: 540px) { .ov-row { grid-template-columns: 96px minmax(0, 1fr) 48px; } }
+.ov-track { height: 10px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.ov-fill { height: 100%; background: var(--ink); border-radius: 3px; }
+.ov-fill.retried { background: var(--yellow); }
+.ov-fill.flagged { background: var(--fail); }
 .shot-body { padding: 24px; display: flex; flex-direction: column; gap: 18px; }
 .spec-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px;
@@ -393,6 +428,7 @@ def _render_overview(report: RunReport, names: dict[str, str]) -> str:
     pass_rate = round((report.passed_shots / report.total_shots) * 100) if report.total_shots else 0
     total_dur = max(0.001, report.duration_seconds)
     segs: list[str] = []
+    ov_rows: list[str] = []
     cursor = 0.0
     for ex in report.executions:
         width_grow = max(1.0, (ex.shot.duration_seconds / total_dur) * 10.0)
@@ -402,7 +438,14 @@ def _render_overview(report: RunReport, names: dict[str, str]) -> str:
             if ex.flagged_for_review
             else ("tl-seg retried" if retried else "tl-seg")
         )
+        fill_cls = (
+            "ov-fill flagged"
+            if ex.flagged_for_review
+            else ("ov-fill retried" if retried else "ov-fill")
+        )
         sym = "REVIEW" if ex.flagged_for_review else ("RETRIED" if retried else "PASS")
+        score = ex.selected.critic.overall_score
+        pct = max(2, min(100, round(score * 100)))
         segs.append(
             f'<a class="{cls}" href="{html.escape(names["shots"])}#{html.escape(ex.shot.shot_id)}" '
             f'style="flex-grow:{width_grow:.2f};">'
@@ -412,6 +455,14 @@ def _render_overview(report: RunReport, names: dict[str, str]) -> str:
             f'<span class="tl-tc mono">{_format_mmss(cursor)} &rarr; '
             f"{_format_mmss(cursor + ex.shot.duration_seconds)}</span>"
             f"</a>"
+        )
+        ov_rows.append(
+            f'<div class="ov-row">'
+            f'<span><strong class="mono">{html.escape(ex.shot.shot_id)}</strong> '
+            f"{html.escape(ex.shot.title)}</span>"
+            f'<div class="ov-track"><div class="{fill_cls}" style="width:{pct}%;"></div></div>'
+            f'<span class="mono" style="text-align:right;font-weight:600;">{score:.2f}</span>'
+            f"</div>"
         )
         cursor += ex.shot.duration_seconds
 
@@ -452,6 +503,16 @@ def _render_overview(report: RunReport, names: dict[str, str]) -> str:
       <div class="timeline">{"".join(segs)}</div>
     </section>
 
+    <section class="surface">
+      <div class="surface-title">
+        <h2>Shot Quality Scores</h2>
+        <span class="eyebrow">
+          FIRST PASS &middot; RETRIED &middot; FLAGGED
+        </span>
+      </div>
+      <div class="ov-chart">{"".join(ov_rows)}</div>
+    </section>
+
     <section class="link-grid">
       <a class="nav-tile" href="{html.escape(names["shots"])}">
         <span class="eyebrow">PAGE 02</span>
@@ -484,7 +545,13 @@ def _render_overview(report: RunReport, names: dict[str, str]) -> str:
     )
 
 
-def _render_shots(report: RunReport, names: dict[str, str]) -> str:
+def _render_shots(
+    report: RunReport,
+    names: dict[str, str],
+    brand_bible: BrandBible | None = None,
+) -> str:
+    primary_hex = html.escape(brand_bible.primary_color if brand_bible else "#0F172A")
+    accent_hex = html.escape(brand_bible.accent_color if brand_bible else "#FACC15")
     cards: list[str] = []
     cursor = 0.0
     for ex in report.executions:
@@ -500,20 +567,28 @@ def _render_shots(report: RunReport, names: dict[str, str]) -> str:
         )
         cards.append(
             f'<article class="shot-card" id="{html.escape(shot.shot_id)}">'
-            f'<div class="shot-frame">'
+            f'<div class="shot-frame" style="background:'
+            f"radial-gradient(circle at 84% 22%, {accent_hex}48 0%, transparent 55%), "
+            f'linear-gradient(135deg, {primary_hex} 0%, #09090B 100%);">'
+            '<span class="vf vf-tl"></span><span class="vf vf-tr"></span>'
+            '<span class="vf vf-bl"></span><span class="vf vf-br"></span>'
             f'<div class="shot-frame-bar mono">'
-            f'<span class="shot-tag">{html.escape(shot.shot_id)} &middot; '
-            f"{html.escape(shot.shot_size or 'MS')}</span>"
-            f"<span>{t_start} &rarr; {t_end} ({shot.duration_seconds:.1f}s)</span>"
+            f'<span class="shot-tag">{html.escape(shot.shot_id)}</span>'
+            f'<span class="shot-size-pill">{html.escape(shot.shot_size or "MS")} '
+            f"&middot; {html.escape(shot.transition_in.upper())}</span>"
             f"</div>"
-            f"<div>"
-            f"<h3>{html.escape(shot.title)}</h3>"
+            f'<div class="shot-frame-mid">'
+            f'<h3 class="frame-title">{html.escape(shot.title)}</h3>'
             f'<div class="shot-cam mono">{html.escape(shot.camera_direction)}</div>'
+            f"</div>"
+            f'<div class="shot-frame-bot mono">'
+            f"<span>{t_start} &rarr; {t_end} ({shot.duration_seconds:.1f}s)</span>"
+            f"<span>{html.escape(shot.visual_anchor_ref or 'SEED')}</span>"
             f"</div>"
             f"</div>"
             f'<div class="shot-body">'
             f'<div style="display:flex;justify-content:space-between;align-items:center;">'
-            f'<span class="eyebrow">TRANSITION: {html.escape(shot.transition_in)}</span>'
+            f'<span class="eyebrow">{len(ex.attempts)} TAKE(S) EXECUTED</span>'
             f"{state_pill}</div>"
             f'<div class="spec-grid">'
             f'<div><div class="eyebrow">Lighting</div>'
@@ -641,34 +716,35 @@ def _render_deliverables(
         "</tr>"
         for k, v in report.artifacts.items()
     )
-    style_note = (
-        brand_bible.visual_style if brand_bible else "Minimal high-contrast product cinematography"
-    )
-    tone_note = brand_bible.tone if brand_bible else "Developer-native"
-    audio_note = brand_bible.audio_direction if brand_bible else "Clean synth pulse"
-
-    swatches = [
-        ("Canvas Light Grey", "#F4F4F5"),
-        ("Surface White", "#FFFFFF"),
-        ("Brand Black", "#09090B"),
-        ("Signature Yellow", "#FACC15"),
-    ]
-    if brand_bible:
-        swatches.extend(
-            [
-                ("Project Primary", brand_bible.primary_color),
-                ("Project Accent", brand_bible.accent_color),
-            ]
+    brand_section = ""
+    if brand_bible is not None:
+        swatches = [
+            ("Primary Color", brand_bible.primary_color),
+            ("Accent Color", brand_bible.accent_color),
+        ]
+        swatch_html = "".join(
+            f'<div class="swatch-card">'
+            f'<div class="swatch-color" style="background:{html.escape(code)};'
+            f'border-bottom:1px solid #E4E4E7;"></div>'
+            f'<div class="swatch-info"><strong>{html.escape(label)}</strong>'
+            f'<div class="mono" style="color:#71717A;">{html.escape(code)}</div></div>'
+            f"</div>"
+            for label, code in swatches
         )
-    swatch_html = "".join(
-        f'<div class="swatch-card">'
-        f'<div class="swatch-color" style="background:{html.escape(code)};'
-        f'border-bottom:1px solid #E4E4E7;"></div>'
-        f'<div class="swatch-info"><strong>{html.escape(label)}</strong>'
-        f'<div class="mono" style="color:#71717A;">{html.escape(code)}</div></div>'
-        f"</div>"
-        for label, code in swatches
-    )
+        brand_section = f"""
+    <section class="surface">
+      <div class="surface-title">
+        <h2>Project Brand Direction</h2>
+        <span class="eyebrow">{html.escape(report.project_name)}</span>
+      </div>
+      <div class="swatch-grid">{swatch_html}</div>
+      <p style="margin:20px 0 0;font-size:13.5px;color:#27272A;">
+        <strong>Visual Style:</strong> {html.escape(brand_bible.visual_style)}<br/>
+        <strong>Tone:</strong> {html.escape(brand_bible.tone)}<br/>
+        <strong>Audio Direction:</strong> {html.escape(brand_bible.audio_direction)}
+      </p>
+    </section>
+    """
     body = f"""
     <section class="surface">
       <div class="surface-title">
@@ -699,19 +775,7 @@ def _render_deliverables(
             timed subtitles.</li>
       </ol>
     </section>
-
-    <section class="surface">
-      <div class="surface-title">
-        <h2>Wierate &amp; Project Brand Identity</h2>
-        <span class="eyebrow">MONOCHROME + SPARING YELLOW</span>
-      </div>
-      <div class="swatch-grid">{swatch_html}</div>
-      <p style="margin:20px 0 0;font-size:13.5px;color:#27272A;">
-        <strong>Visual Style:</strong> {html.escape(style_note)}<br/>
-        <strong>Tone:</strong> {html.escape(tone_note)}<br/>
-        <strong>Audio Direction:</strong> {html.escape(audio_note)}
-      </p>
-    </section>
+    {brand_section}
     """
     return _page_shell(
         report,
@@ -739,7 +803,7 @@ def build_report_pages(
     }
     return {
         names["overview"]: _render_overview(report, names),
-        names["shots"]: _render_shots(report, names),
+        names["shots"]: _render_shots(report, names, brand_bible),
         names["audit"]: _render_audit(report, names),
         names["deliverables"]: _render_deliverables(report, names, brand_bible),
     }

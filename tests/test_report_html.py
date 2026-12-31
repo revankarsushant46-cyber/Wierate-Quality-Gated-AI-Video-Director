@@ -66,4 +66,6 @@ class ReportHtmlTests(unittest.TestCase):
             self.assertIn("timeline.fcpxml", pages["report_deliverables.html"])
             self.assertIn("markers.edl", pages["report_deliverables.html"])
             self.assertIn("captions.srt", pages["report_deliverables.html"])
-            self.assertIn("#FACC15", pages["report_deliverables.html"])
+            # Should NOT leak Wierate's internal UI palette labels into client deliverables.
+            self.assertNotIn("Signature Yellow", pages["report_deliverables.html"])
+            self.assertNotIn("Canvas Light Grey", pages["report_deliverables.html"])
