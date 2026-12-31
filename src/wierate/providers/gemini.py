@@ -75,9 +75,18 @@ class GeminiDirector:
 
     def plan(self, brief: ProjectBrief) -> tuple[Storyboard, float]:
         prompt = (
-            "You are a senior commercial video director designing a developer product-launch "
-            "storyboard. Preserve strict visual continuity across shots using the BrandBible, "
-            "assign a shared continuity_anchor, and match the target_duration_seconds closely.\n\n"
+            "You are a senior commercial film director planning a developer product-launch video. "
+            "Output a strict Storyboard JSON matching the schema.\n"
+            "Cinematography rules:\n"
+            "1. Vary `shot_size` (ECU, CU, MCU, MS, WS, EWS) and `camera_direction` across "
+            "consecutive shots so the edit feels dynamic and intentional.\n"
+            "2. Specify concrete `lighting_mood`, `transition_in` (cut, match_cut, whip_pan, "
+            "cross_dissolve, fade_black), and `pacing_note` on every shot.\n"
+            "3. Keep a shared `continuity_anchor` and chain `visual_anchor_ref` "
+            "(e.g. `shot_01:last_frame`) for generative video consistency.\n"
+            "4. Use the BrandBible palette with restraint — high-contrast dark surfaces, crisp "
+            "accent highlights, zero generic stock-footage clichés.\n"
+            "5. Sum of `duration_seconds` must closely match `target_duration_seconds`.\n\n"
             f"Brief JSON:\n{brief.model_dump_json(indent=2)}"
         )
         response = self._client.models.generate_content(

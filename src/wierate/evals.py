@@ -76,6 +76,17 @@ def run_eval_suite(
         duration_delta = round(abs(report.duration_seconds - brief.target_duration_seconds), 3)
         max_delta = max(1.0, brief.target_duration_seconds * duration_tolerance_ratio)
         has_anchors = all(bool(ex.shot.continuity_anchor.strip()) for ex in report.executions)
+        direction_complete = all(
+            bool(ex.shot.lighting_mood.strip()) and bool(ex.shot.transition_in.strip())
+            for ex in report.executions
+        )
+        variety_ok = True
+        for prev, curr in zip(report.executions, report.executions[1:], strict=False):
+            same_size = prev.shot.shot_size == curr.shot.shot_size
+            same_move = prev.shot.camera_direction == curr.shot.camera_direction
+            if same_size and same_move:
+                variety_ok = False
+                break
         fcpxml_exists = Path(report.artifacts["fcpxml"]).is_file()
 
         checks = {
@@ -83,6 +94,8 @@ def run_eval_suite(
             "all_shots_passed_qc": report.passed_shots == report.total_shots,
             "duration_within_target": duration_delta <= max_delta,
             "continuity_anchors_present": has_anchors,
+            "direction_metadata_complete": direction_complete,
+            "cinematography_variety": variety_ok,
             "within_budget": report.total_cost_usd <= guardrails.max_total_cost_usd,
             "fcpxml_emitted": fcpxml_exists,
         }

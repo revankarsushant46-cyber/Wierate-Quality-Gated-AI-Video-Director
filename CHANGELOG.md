@@ -3,6 +3,14 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2027-01-01
+
+### Changed
+- Redesigned `report.html` (`src/wierate/compiler/report_html.py`) as a high-contrast monochrome executive QC sheet (`#000000` canvas, `#FFFFFF` typography, hairline dividers, proportional clickable timeline strip, score breakdown bars, collapsible attempt audit ledger, and clickable deliverable links).
+- Upgraded `ShotSpec` with backward-compatible cinema direction fields (`shot_size`, `lighting_mood`, `transition_in`, `pacing_note`, `visual_anchor_ref`).
+- Upgraded `MockDirector` and `GeminiDirector` prompts to plan real shot-size progression (`ECU -> MS -> CU -> WS`), lighting moods, transitions, pacing notes, and frame-chaining anchors.
+- Added `direction_metadata_complete` and `cinematography_variety` rubrics to `src/wierate/evals.py`.
+
 ## [0.4.0] - 2026-12-31
 
 ### Added
