@@ -3,6 +3,17 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-31
+
+### Added
+- `docs/RFC-003-async-worker-jobs.md`: async GPU worker job protocol (`POST /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/result`) preventing proxy/tunnel timeouts on slow diffusion models.
+- `PhaiWorkerClipProvider` async polling mode (`mode="async"`) + `--worker-mode async` CLI flag.
+- Upgraded `notebooks/wierate_t4_worker.ipynb` to serve both RFC-002 sync and RFC-003 async job endpoints.
+- Advanced deterministic media QC detectors in `src/wierate/qc.py` (`MediaQCPolicy`, `freezedetect`, `blackdetect`, and `volumedetect` silent-audio parsers).
+- Zero-dependency OpenTimelineIO (`timeline.otio`, `Timeline.1`) sidecar compiler with GREEN/RED AI review markers (`src/wierate/compiler/otio.py`).
+- `Dockerfile`, `.dockerignore`, and `examples/sdk_quickstart.py`.
+- Offline tests: `tests/test_otio.py`, `tests/test_media_qc.py`, and async job polling tests in `tests/test_phai_worker.py`.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

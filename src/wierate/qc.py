@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,6 +11,10 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from wierate.models import AspectRatio, ClipAsset, ShotSpec, resolution_for_aspect
+
+FREEZE_DUR_RE = re.compile(r"freeze_duration:\s*([0-9]+(?:\.[0-9]+)?)")
+BLACK_DUR_RE = re.compile(r"black_duration:\s*([0-9]+(?:\.[0-9]+)?)")
+MEAN_VOL_RE = re.compile(r"mean_volume:\s*(-?[0-9]+(?:\.[0-9]+)?|-inf)\s*dB")
 
 
 class ProbeMetadata(BaseModel):
@@ -22,6 +27,30 @@ class ProbeMetadata(BaseModel):
     has_audio: bool = False
 
 
+class MediaSignalStats(BaseModel):
+    """Deterministic FFmpeg filter measurements for freeze, black, and silence defects."""
+
+    total_freeze_seconds: float = 0.0
+    total_black_seconds: float = 0.0
+    mean_volume_db: float | None = None
+
+
+class MediaQCPolicy(BaseModel):
+    """Configurable thresholds for deterministic pre-critic technical QC."""
+
+    require_audio: bool = False
+    duration_tolerance_ratio: float = Field(default=0.2, ge=0.0, le=1.0)
+    duration_tolerance_min_s: float = Field(default=0.5, ge=0.0)
+    check_freeze_frames: bool = False
+    max_freeze_ratio: float = Field(default=0.45, ge=0.0, le=1.0)
+    freeze_min_seconds: float = Field(default=0.8, gt=0.0)
+    check_black_frames: bool = False
+    max_black_ratio: float = Field(default=0.35, ge=0.0, le=1.0)
+    black_min_seconds: float = Field(default=0.5, gt=0.0)
+    check_silent_audio: bool = False
+    min_mean_volume_db: float = Field(default=-55.0, le=0.0)
+
+
 class TechQCResult(BaseModel):
     """Structured outcome of deterministic pre-critic technical checks."""
 
@@ -29,12 +58,38 @@ class TechQCResult(BaseModel):
     checks: dict[str, bool] = Field(default_factory=dict)
     issues: list[str] = Field(default_factory=list)
     probe: ProbeMetadata | None = None
+    signals: MediaSignalStats | None = None
     skipped_ffprobe: bool = False
 
 
 def find_ffprobe() -> str | None:
     """Locate the `ffprobe` binary on PATH."""
     return shutil.which("ffprobe")
+
+
+def _find_ffmpeg() -> str | None:
+    return shutil.which("ffmpeg")
+
+
+def parse_freezedetect(stderr: str) -> float:
+    """Sum detected freeze durations in seconds from FFmpeg `freezedetect` stderr."""
+    return round(sum(float(m.group(1)) for m in FREEZE_DUR_RE.finditer(stderr)), 3)
+
+
+def parse_blackdetect(stderr: str) -> float:
+    """Sum detected black-frame durations in seconds from FFmpeg `blackdetect` stderr."""
+    return round(sum(float(m.group(1)) for m in BLACK_DUR_RE.finditer(stderr)), 3)
+
+
+def parse_mean_volume_db(stderr: str) -> float | None:
+    """Extract `mean_volume` in dB from FFmpeg `volumedetect` stderr."""
+    match = MEAN_VOL_RE.search(stderr)
+    if not match:
+        return None
+    raw = match.group(1)
+    if raw == "-inf":
+        return -120.0
+    return float(raw)
 
 
 def probe_media(path: Path, ffprobe_bin: str | None = None) -> ProbeMetadata | None:
@@ -82,6 +137,48 @@ def probe_media(path: Path, ffprobe_bin: str | None = None) -> ProbeMetadata | N
     )
 
 
+def analyze_media_signals(
+    path: Path,
+    policy: MediaQCPolicy,
+    *,
+    has_audio: bool,
+    ffmpeg_bin: str | None = None,
+) -> MediaSignalStats | None:
+    """Run enabled FFmpeg signal detectors (`freezedetect`, `blackdetect`, `volumedetect`)."""
+    binary = ffmpeg_bin or _find_ffmpeg()
+    if binary is None:
+        return None
+
+    vf_filters: list[str] = []
+    if policy.check_freeze_frames:
+        vf_filters.append(f"freezedetect=n=0.003:d={policy.freeze_min_seconds}")
+    if policy.check_black_frames:
+        vf_filters.append(f"blackdetect=d={policy.black_min_seconds}:pix_th=0.10")
+
+    total_freeze = 0.0
+    total_black = 0.0
+    mean_vol: float | None = None
+
+    if vf_filters:
+        v_cmd = [binary, "-i", str(path), "-vf", ",".join(vf_filters), "-an", "-f", "null", "-"]
+        v_res = subprocess.run(v_cmd, capture_output=True, text=True, check=False)
+        if policy.check_freeze_frames:
+            total_freeze = parse_freezedetect(v_res.stderr)
+        if policy.check_black_frames:
+            total_black = parse_blackdetect(v_res.stderr)
+
+    if policy.check_silent_audio and has_audio:
+        a_cmd = [binary, "-i", str(path), "-vn", "-af", "volumedetect", "-f", "null", "-"]
+        a_res = subprocess.run(a_cmd, capture_output=True, text=True, check=False)
+        mean_vol = parse_mean_volume_db(a_res.stderr)
+
+    return MediaSignalStats(
+        total_freeze_seconds=total_freeze,
+        total_black_seconds=total_black,
+        mean_volume_db=mean_vol,
+    )
+
+
 def run_tech_qc(
     asset: ClipAsset,
     shot: ShotSpec,
@@ -90,8 +187,14 @@ def run_tech_qc(
     require_audio: bool = False,
     duration_tolerance_ratio: float = 0.2,
     duration_tolerance_min_s: float = 0.5,
+    policy: MediaQCPolicy | None = None,
 ) -> TechQCResult:
-    """Validate file integrity and (when real video + ffprobe exist) stream specs."""
+    """Validate file integrity and (when real video + ffprobe/ffmpeg exist) stream specs."""
+    active_policy = policy or MediaQCPolicy(
+        require_audio=require_audio,
+        duration_tolerance_ratio=duration_tolerance_ratio,
+        duration_tolerance_min_s=duration_tolerance_min_s,
+    )
     path = Path(asset.file_path)
     checks: dict[str, bool] = {}
     issues: list[str] = []
@@ -142,8 +245,8 @@ def run_tech_qc(
 
     if probe.duration_seconds is not None:
         allowed_delta = max(
-            duration_tolerance_min_s,
-            shot.duration_seconds * duration_tolerance_ratio,
+            active_policy.duration_tolerance_min_s,
+            shot.duration_seconds * active_policy.duration_tolerance_ratio,
         )
         delta = abs(probe.duration_seconds - shot.duration_seconds)
         duration_ok = delta <= allowed_delta
@@ -154,15 +257,53 @@ def run_tech_qc(
                 f"expected {shot.duration_seconds:.2f}s (±{allowed_delta:.2f}s)"
             )
 
-    if require_audio:
+    if active_policy.require_audio:
         checks["audio_present"] = probe.has_audio
         if not probe.has_audio:
             issues.append("Expected audio stream, but none was detected.")
+
+    signals: MediaSignalStats | None = None
+    needs_signals = (
+        active_policy.check_freeze_frames
+        or active_policy.check_black_frames
+        or (active_policy.check_silent_audio and probe.has_audio)
+    )
+    if needs_signals:
+        signals = analyze_media_signals(path, active_policy, has_audio=probe.has_audio)
+        dur = probe.duration_seconds or shot.duration_seconds
+        if signals is not None and dur > 0:
+            if active_policy.check_freeze_frames:
+                freeze_ratio = signals.total_freeze_seconds / dur
+                freeze_ok = freeze_ratio <= active_policy.max_freeze_ratio
+                checks["no_excessive_freeze"] = freeze_ok
+                if not freeze_ok:
+                    issues.append(
+                        f"Frozen frames detected for {signals.total_freeze_seconds:.2f}s "
+                        f"({freeze_ratio:.0%} of clip; max {active_policy.max_freeze_ratio:.0%})"
+                    )
+            if active_policy.check_black_frames:
+                black_ratio = signals.total_black_seconds / dur
+                black_ok = black_ratio <= active_policy.max_black_ratio
+                checks["no_excessive_black"] = black_ok
+                if not black_ok:
+                    issues.append(
+                        f"Black frames detected for {signals.total_black_seconds:.2f}s "
+                        f"({black_ratio:.0%} of clip; max {active_policy.max_black_ratio:.0%})"
+                    )
+            if active_policy.check_silent_audio and signals.mean_volume_db is not None:
+                audio_ok = signals.mean_volume_db >= active_policy.min_mean_volume_db
+                checks["audio_not_silent"] = audio_ok
+                if not audio_ok:
+                    issues.append(
+                        f"Audio appears silent (mean {signals.mean_volume_db:.1f} dB; "
+                        f"min {active_policy.min_mean_volume_db:.1f} dB)"
+                    )
 
     return TechQCResult(
         passed=all(checks.values()),
         checks=checks,
         issues=issues,
         probe=probe,
+        signals=signals,
         skipped_ffprobe=False,
     )

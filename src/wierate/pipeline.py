@@ -10,6 +10,7 @@ from typing import Any
 
 from wierate.compiler.fcpxml import write_fcpxml
 from wierate.compiler.ffmpeg import render_preview
+from wierate.compiler.otio import write_otio
 from wierate.config import BudgetGuardrails
 from wierate.models import (
     CriticScore,
@@ -20,7 +21,7 @@ from wierate.models import (
     ShotExecution,
 )
 from wierate.providers.base import ClipProvider, CriticProvider, DirectorProvider
-from wierate.qc import run_tech_qc
+from wierate.qc import MediaQCPolicy, run_tech_qc
 
 
 class _TraceWriter:
@@ -49,8 +50,9 @@ def run_pipeline(
     critic: CriticProvider,
     budget: BudgetGuardrails | None = None,
     render_mp4: bool = True,
+    qc_policy: MediaQCPolicy | None = None,
 ) -> RunReport:
-    """Execute plan -> generate/critique loop -> FCPXML + optional FFmpeg compile."""
+    """Execute plan -> generate/QC/critique loop -> FCPXML + OTIO + optional FFmpeg compile."""
     guardrails = budget or BudgetGuardrails()
     started = time.perf_counter()
 
@@ -59,6 +61,7 @@ def run_pipeline(
     trace_path = output_dir / "trace.jsonl"
     storyboard_path = output_dir / "storyboard.json"
     fcpxml_path = output_dir / "timeline.fcpxml"
+    otio_path = output_dir / "timeline.otio"
     report_path = output_dir / "run_report.json"
 
     trace = _TraceWriter(trace_path)
@@ -112,6 +115,7 @@ def run_pipeline(
                 asset=asset,
                 shot=active_shot,
                 aspect_ratio=storyboard.aspect_ratio,
+                policy=qc_policy,
             )
             trace.emit(
                 "tech_qc_evaluated",
@@ -199,9 +203,11 @@ def run_pipeline(
         )
 
     write_fcpxml(storyboard, executions, fcpxml_path)
+    write_otio(storyboard, executions, otio_path)
     artifacts: dict[str, str] = {
         "storyboard": str(storyboard_path),
         "fcpxml": str(fcpxml_path),
+        "otio": str(otio_path),
         "trace": str(trace_path),
         "report": str(report_path),
     }

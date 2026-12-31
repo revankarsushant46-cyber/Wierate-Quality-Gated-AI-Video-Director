@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from wierate.models import BrandBible, ClipAsset, ShotSpec, resolution_for_aspect
 from wierate.providers.base import ProviderConfigError
+
+WorkerMode = Literal["sync", "async"]
 
 
 class WorkerRequestError(RuntimeError):
@@ -18,7 +21,7 @@ class WorkerRequestError(RuntimeError):
 
 
 class PhaiWorkerClipProvider:
-    """HTTP adapter targeting a self-hosted Wierate / Phai-M1 inference worker."""
+    """HTTP adapter supporting sync (`/generate`) and async (`/jobs`) worker contracts."""
 
     name = "phai_worker"
 
@@ -27,6 +30,10 @@ class PhaiWorkerClipProvider:
         worker_url: str | None,
         token: str | None = None,
         timeout_seconds: float = 300.0,
+        *,
+        mode: WorkerMode = "sync",
+        poll_interval_seconds: float = 2.0,
+        max_wait_seconds: float = 600.0,
     ) -> None:
         if not worker_url:
             raise ProviderConfigError(
@@ -41,70 +48,64 @@ class PhaiWorkerClipProvider:
         self._worker_url = worker_url.rstrip("/")
         self._token = token
         self._timeout = timeout_seconds
+        self._mode: WorkerMode = mode
+        self._poll_interval = poll_interval_seconds
+        self._max_wait = max_wait_seconds
 
     def _headers(self, *, content_type: str | None = None) -> dict[str, str]:
-        headers: dict[str, str] = {"User-Agent": "wierate/0.1.0"}
+        headers: dict[str, str] = {"User-Agent": "wierate/0.3.0"}
         if content_type:
             headers["Content-Type"] = content_type
         if self._token:
             headers["Authorization"] = f"Bearer {self._token}"
         return headers
 
-    def health(self) -> dict[str, Any]:
-        """Query `GET /health` to verify worker readiness and GPU telemetry."""
+    def _request_json(
+        self,
+        method: str,
+        path: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        body_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
         req = urllib.request.Request(
-            url=f"{self._worker_url}/health",
-            headers=self._headers(),
-            method="GET",
+            url=f"{self._worker_url}{path}",
+            data=body_bytes,
+            headers=self._headers(content_type="application/json" if body_bytes else None),
+            method=method,
         )
         try:
-            with urllib.request.urlopen(req, timeout=min(self._timeout, 15.0)) as resp:
+            with urllib.request.urlopen(req, timeout=timeout or min(self._timeout, 30.0)) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             try:
-                body = exc.read().decode("utf-8", errors="replace")[:300]
+                body = exc.read().decode("utf-8", errors="replace")[:400]
             finally:
                 exc.close()
-            raise WorkerRequestError(f"Worker /health failed ({exc.code}): {body}") from exc
+            raise WorkerRequestError(f"Worker {method} {path} failed ({exc.code}): {body}") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
-            raise WorkerRequestError(f"Could not reach worker /health: {exc}") from exc
+            raise WorkerRequestError(f"Could not reach worker {method} {path}: {exc}") from exc
         if not isinstance(data, dict):
-            raise WorkerRequestError("Worker /health returned non-object JSON payload.")
+            raise WorkerRequestError(f"Worker {method} {path} returned non-object JSON payload.")
         return data
 
-    def generate(
+    def _download_mp4(
         self,
+        method: str,
+        path: str,
         shot: ShotSpec,
-        brand: BrandBible,
         output_dir: Path,
         attempt: int,
-        fps: int,
-        aspect_ratio: str,
+        payload: dict[str, Any] | None = None,
     ) -> ClipAsset:
-        output_dir.mkdir(parents=True, exist_ok=True)
-        width, height = resolution_for_aspect(aspect_ratio)  # type: ignore[arg-type]
-        payload = {
-            "shot_id": shot.shot_id,
-            "attempt": attempt,
-            "visual_prompt": shot.visual_prompt,
-            "camera_direction": shot.camera_direction,
-            "audio_cue": shot.audio_cue,
-            "narration": shot.narration,
-            "duration_seconds": shot.duration_seconds,
-            "fps": fps,
-            "width": width,
-            "height": height,
-            "brand_primary": brand.primary_color,
-            "brand_accent": brand.accent_color,
-            "continuity_anchor": shot.continuity_anchor,
-        }
+        body_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
         req = urllib.request.Request(
-            url=f"{self._worker_url}/generate",
-            data=json.dumps(payload).encode("utf-8"),
-            headers=self._headers(content_type="application/json"),
-            method="POST",
+            url=f"{self._worker_url}{path}",
+            data=body_bytes,
+            headers=self._headers(content_type="application/json" if body_bytes else None),
+            method=method,
         )
-
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:
                 video_bytes = resp.read()
@@ -117,11 +118,11 @@ class PhaiWorkerClipProvider:
             finally:
                 exc.close()
             raise WorkerRequestError(
-                f"Worker /generate failed for {shot.shot_id} ({exc.code}): {body}"
+                f"Worker {path} failed for {shot.shot_id} ({exc.code}): {body}"
             ) from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise WorkerRequestError(
-                f"Could not reach worker /generate for {shot.shot_id}: {exc}"
+                f"Could not reach worker {path} for {shot.shot_id}: {exc}"
             ) from exc
 
         if not video_bytes:
@@ -148,3 +149,81 @@ class PhaiWorkerClipProvider:
             has_native_audio=has_audio,
             is_synthetic_placeholder=False,
         )
+
+    def _build_payload(
+        self,
+        shot: ShotSpec,
+        brand: BrandBible,
+        attempt: int,
+        fps: int,
+        aspect_ratio: str,
+    ) -> dict[str, Any]:
+        width, height = resolution_for_aspect(aspect_ratio)  # type: ignore[arg-type]
+        return {
+            "shot_id": shot.shot_id,
+            "attempt": attempt,
+            "visual_prompt": shot.visual_prompt,
+            "camera_direction": shot.camera_direction,
+            "audio_cue": shot.audio_cue,
+            "narration": shot.narration,
+            "duration_seconds": shot.duration_seconds,
+            "fps": fps,
+            "width": width,
+            "height": height,
+            "brand_primary": brand.primary_color,
+            "brand_accent": brand.accent_color,
+            "continuity_anchor": shot.continuity_anchor,
+        }
+
+    def health(self) -> dict[str, Any]:
+        """Query `GET /health` to verify worker readiness and GPU telemetry."""
+        return self._request_json("GET", "/health", timeout=min(self._timeout, 15.0))
+
+    def generate_async(
+        self,
+        shot: ShotSpec,
+        brand: BrandBible,
+        output_dir: Path,
+        attempt: int,
+        fps: int,
+        aspect_ratio: str,
+    ) -> ClipAsset:
+        """Submit via `POST /jobs`, poll `GET /jobs/{id}`, and download `/result` (RFC-003)."""
+        output_dir.mkdir(parents=True, exist_ok=True)
+        payload = self._build_payload(shot, brand, attempt, fps, aspect_ratio)
+        submitted = self._request_json("POST", "/jobs", payload)
+        job_id = submitted.get("job_id")
+        if not isinstance(job_id, str) or not job_id:
+            raise WorkerRequestError(f"Worker /jobs did not return a valid job_id: {submitted!r}")
+
+        deadline = time.monotonic() + self._max_wait
+        while True:
+            status = self._request_json("GET", f"/jobs/{job_id}")
+            state = status.get("state")
+            if state == "succeeded":
+                break
+            if state == "failed":
+                err = status.get("error") or "unknown worker error"
+                raise WorkerRequestError(f"Async job {job_id} failed for {shot.shot_id}: {err}")
+            if time.monotonic() >= deadline:
+                raise WorkerRequestError(
+                    f"Async job {job_id} timed out after {self._max_wait:.1f}s for {shot.shot_id}."
+                )
+            time.sleep(self._poll_interval)
+
+        return self._download_mp4("GET", f"/jobs/{job_id}/result", shot, output_dir, attempt)
+
+    def generate(
+        self,
+        shot: ShotSpec,
+        brand: BrandBible,
+        output_dir: Path,
+        attempt: int,
+        fps: int,
+        aspect_ratio: str,
+    ) -> ClipAsset:
+        if self._mode == "async":
+            return self.generate_async(shot, brand, output_dir, attempt, fps, aspect_ratio)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        payload = self._build_payload(shot, brand, attempt, fps, aspect_ratio)
+        return self._download_mp4("POST", "/generate", shot, output_dir, attempt, payload=payload)

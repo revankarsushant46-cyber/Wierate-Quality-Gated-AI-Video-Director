@@ -13,14 +13,16 @@ from wierate.models import (
     Storyboard,
 )
 from wierate.pipeline import run_pipeline
+from wierate.qc import MediaQCPolicy, TechQCResult
 
-__version__ = "0.1.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "BrandBible",
     "BudgetGuardrails",
     "ClipAsset",
     "CriticScore",
+    "MediaQCPolicy",
     "ProjectBrief",
     "RunReport",
     "Settings",
@@ -28,6 +30,7 @@ __all__ = [
     "ShotExecution",
     "ShotSpec",
     "Storyboard",
+    "TechQCResult",
     "__version__",
     "run_pipeline",
 ]
