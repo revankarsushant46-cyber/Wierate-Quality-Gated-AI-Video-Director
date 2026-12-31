@@ -20,6 +20,7 @@ class Settings(BaseModel):
 
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
+    pexels_api_key: str | None = None
     phai_worker_url: str | None = None
     phai_worker_token: str | None = None
     budget: BudgetGuardrails = Field(default_factory=BudgetGuardrails)
@@ -30,6 +31,7 @@ class Settings(BaseModel):
         return cls(
             gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
             gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            pexels_api_key=os.getenv("PEXELS_API_KEY") or None,
             phai_worker_url=os.getenv("PHAI_WORKER_URL") or None,
             phai_worker_token=os.getenv("PHAI_WORKER_TOKEN") or None,
             budget=BudgetGuardrails(

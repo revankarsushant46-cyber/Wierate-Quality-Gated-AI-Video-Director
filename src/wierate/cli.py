@@ -20,7 +20,8 @@ from wierate.providers.base import (
 )
 from wierate.providers.gemini import GeminiCritic, GeminiDirector
 from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
-from wierate.providers.phai_worker import PhaiWorkerClipProvider
+from wierate.providers.pexels import PexelsStockClipProvider
+from wierate.providers.phai_worker import PhaiWorkerClipProvider, WorkerRequestError
 from wierate.qc import find_ffprobe
 
 
@@ -42,6 +43,8 @@ def _resolve_clip_provider(
 ) -> ClipProvider:
     if name == "mock":
         return MockClipProvider()
+    if name == "stock":
+        return PexelsStockClipProvider(api_key=settings.pexels_api_key)
     if name == "phai_worker":
         mode = "async" if worker_mode == "async" else "sync"
         return PhaiWorkerClipProvider(
@@ -73,6 +76,7 @@ def _cmd_doctor(settings: Settings) -> int:
         "ffmpeg": ffmpeg_path or "missing (optional for FCPXML; required for preview.mp4)",
         "ffprobe": ffprobe_path or "missing (optional; enables pre-critic media stream QC)",
         "gemini_api_key": "configured" if settings.gemini_api_key else "unset (mock mode active)",
+        "pexels_api_key": "configured" if settings.pexels_api_key else "unset (optional stock)",
         "phai_worker_url": "configured" if settings.phai_worker_url else "unset (mock mode active)",
         "budget": settings.budget.model_dump(),
     }
@@ -175,7 +179,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", required=True, help="Output directory for run artifacts."
     )
     build_parser_cmd.add_argument("--director", default="mock", choices=["mock", "gemini"])
-    build_parser_cmd.add_argument("--clip", default="mock", choices=["mock", "phai_worker"])
+    build_parser_cmd.add_argument(
+        "--clip", default="mock", choices=["mock", "stock", "phai_worker"]
+    )
     build_parser_cmd.add_argument(
         "--worker-mode",
         default="sync",
@@ -199,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("briefs", help="Path to JSON array of golden ProjectBrief items.")
     eval_parser.add_argument("--out", required=True, help="Output directory for eval artifacts.")
     eval_parser.add_argument("--director", default="mock", choices=["mock", "gemini"])
-    eval_parser.add_argument("--clip", default="mock", choices=["mock", "phai_worker"])
+    eval_parser.add_argument("--clip", default="mock", choices=["mock", "stock", "phai_worker"])
     eval_parser.add_argument("--critic", default="mock", choices=["mock", "gemini"])
     return parser
 
@@ -218,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "eval":
             return _cmd_eval(args, settings)
         parser.error(f"Unknown command: {args.command}")
-    except ProviderConfigError as exc:
+    except (ProviderConfigError, WorkerRequestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     return 0

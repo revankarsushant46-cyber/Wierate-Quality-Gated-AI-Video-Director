@@ -36,7 +36,10 @@ wierate build examples/product_launch.json --out runs/pulsecli
 # Inspect outputs:
 #   runs/pulsecli/storyboard.json    <- typed BrandBible + ShotSpec plan
 #   runs/pulsecli/timeline.fcpxml    <- import straight into DaVinci Resolve Free
+#   runs/pulsecli/markers.edl        <- Resolve timeline markers (Edit Index -> Markers)
 #   runs/pulsecli/timeline.otio      <- OpenTimelineIO (Timeline.1) sidecar + markers
+#   runs/pulsecli/captions.srt       <- frame-aligned subtitles for Resolve / YouTube / X
+#   runs/pulsecli/report.html        <- standalone dark-mode QC & critic review dashboard
 #   runs/pulsecli/run_report.json    <- cost, latency, scores, warnings
 #   runs/pulsecli/trace.jsonl        <- structured audit trail of every event
 #   runs/pulsecli/preview.mp4        <- rendered via direct FFmpeg when installed
