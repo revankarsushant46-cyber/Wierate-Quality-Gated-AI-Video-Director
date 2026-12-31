@@ -20,7 +20,7 @@ from wierate.providers.base import (
 )
 from wierate.providers.gemini import GeminiCritic, GeminiDirector
 from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
-from wierate.providers.phai_worker import PhaiWorkerClipProvider
+from wierate.providers.phai_worker import PhaiWorkerClipProvider, WorkerRequestError
 from wierate.qc import find_ffprobe
 
 
@@ -218,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "eval":
             return _cmd_eval(args, settings)
         parser.error(f"Unknown command: {args.command}")
-    except ProviderConfigError as exc:
+    except (ProviderConfigError, WorkerRequestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     return 0

@@ -57,3 +57,18 @@ class CliTests(unittest.TestCase):
             code = main(["plan", str(EXAMPLE_BRIEF), "--director", "gemini"])
         self.assertEqual(code, 2)
         self.assertIn("GEMINI_API_KEY", err.getvalue())
+
+    def test_worker_request_error_exits_cleanly(self) -> None:
+        from wierate.providers.phai_worker import WorkerRequestError
+
+        err = io.StringIO()
+        with (
+            patch(
+                "wierate.cli.run_pipeline",
+                side_effect=WorkerRequestError("Could not reach worker POST /jobs"),
+            ),
+            redirect_stderr(err),
+        ):
+            code = main(["build", str(EXAMPLE_BRIEF), "--out", "runs/unused"])
+        self.assertEqual(code, 2)
+        self.assertIn("error: Could not reach worker POST /jobs", err.getvalue())
