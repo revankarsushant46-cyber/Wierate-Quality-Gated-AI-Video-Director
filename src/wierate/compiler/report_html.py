@@ -1,8 +1,9 @@
-"""High-contrast monochrome executive QC report dashboard (`report.html`).
+"""Full-viewport dark studio QC workbench (`report.html`).
 
-Designed as an editorial broadcast/engineering QC sheet: pure black canvas,
-pure white typography, hairline structural rules, tabular numerals, minimal
-geometric status indicators, zero external CDNs/JS, and strict `html.escape`.
+A self-contained, zero-CDN, zero-JS 3-pane production review console inspired by
+modern post-production and developer tools: pure black canvas, crisp white hierarchy,
+inline SVG brand mark, visual multi-track timeline, 2-column shot inspection grid,
+and right-hand SVG telemetry rail. All dynamic text is strictly `html.escape`-d.
 """
 
 from __future__ import annotations
@@ -10,37 +11,29 @@ from __future__ import annotations
 import html
 from pathlib import Path
 
-from wierate.models import RunReport
+from wierate.models import BrandBible, RunReport
+
+_LOGO_SVG = (
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" '
+    'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
+    '<rect x="2" y="2" width="20" height="20" rx="3" stroke="#FFFFFF" stroke-width="2"/>'
+    '<path d="M6 7L9.5 17L12 10.5L14.5 17L18 7" stroke="#FFFFFF" '
+    'stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>'
+    "</svg>"
+)
 
 
-def _status_stamp(label: str, kind: str) -> str:
-    colors = {
+def _status_badge(label: str, kind: str) -> str:
+    palette = {
         "pass": ("#10B981", "#ECFDF5", "#022C22"),
         "review": ("#EF4444", "#FEF2F2", "#450A0A"),
         "warn": ("#F59E0B", "#FFFBEB", "#451A03"),
-        "neutral": ("#D4D4D8", "#FAFAFA", "#18181B"),
+        "neutral": ("#A1A1AA", "#FAFAFA", "#18181B"),
     }
-    dot, fg, bg = colors.get(kind, colors["neutral"])
+    dot, fg, bg = palette.get(kind, palette["neutral"])
     return (
-        f'<span class="stamp" style="background:{bg};color:{fg};'
-        f'border-color:{dot};">'
-        f'<span class="dot" style="background:{dot};"></span>'
-        f"{html.escape(label)}</span>"
-    )
-
-
-def _score_bar(label: str, value: float) -> str:
-    pct = max(0, min(100, round(value * 100)))
-    bar_color = "#FFFFFF" if value >= 0.75 else "#EF4444"
-    return (
-        f'<div class="metric">'
-        f'<div class="metric-row">'
-        f'<span class="micro">{html.escape(label)}</span>'
-        f'<span class="mono">{value:.2f}</span>'
-        f"</div>"
-        f'<div class="track"><div class="fill" '
-        f'style="width:{pct}%;background:{bar_color};"></div></div>'
-        f"</div>"
+        f'<span class="badge" style="background:{bg};color:{fg};border-color:{dot};">'
+        f'<span class="dot" style="background:{dot};"></span>{html.escape(label)}</span>'
     )
 
 
@@ -49,8 +42,62 @@ def _format_mmss(seconds: float) -> str:
     return f"{total // 60:02d}:{total % 60:02d}"
 
 
-def build_report_html(report: RunReport) -> str:
-    """Render a `RunReport` into a high-contrast executive HTML QC sheet."""
+def _donut_svg(pass_rate: int, has_failures: bool) -> str:
+    radius = 44
+    circumference = 2 * 3.14159265 * radius
+    dash = (pass_rate / 100.0) * circumference
+    stroke = "#10B981" if not has_failures and pass_rate == 100 else "#F59E0B"
+    if pass_rate == 0:
+        stroke = "#EF4444"
+    return (
+        '<svg class="donut" viewBox="0 0 112 112" aria-label="Pass rate">'
+        '<circle cx="56" cy="56" r="44" fill="none" stroke="#1F1F23" stroke-width="8"/>'
+        f'<circle cx="56" cy="56" r="44" fill="none" stroke="{stroke}" stroke-width="8" '
+        f'stroke-dasharray="{dash:.2f} {circumference:.2f}" '
+        'transform="rotate(-90 56 56)" stroke-linecap="butt"/>'
+        f'<text x="56" y="53" text-anchor="middle" fill="#FFFFFF" '
+        f'font-family="ui-monospace,monospace" font-size="24" font-weight="700">{pass_rate}%</text>'
+        '<text x="56" y="70" text-anchor="middle" fill="#71717A" '
+        'font-family="ui-monospace,monospace" font-size="9" letter-spacing="1.4">QC PASS</text>'
+        "</svg>"
+    )
+
+
+def _score_bar(label: str, value: float) -> str:
+    pct = max(0, min(100, round(value * 100)))
+    color = "#FFFFFF" if value >= 0.75 else "#EF4444"
+    return (
+        '<div class="sbar">'
+        '<div class="sbar-top">'
+        f'<span class="micro">{html.escape(label)}</span>'
+        f'<span class="mono">{value:.2f}</span></div>'
+        f'<div class="sbar-track"><div class="sbar-fill" '
+        f'style="width:{pct}%;background:{color};"></div></div>'
+        "</div>"
+    )
+
+
+def _artifact_icon(key: str) -> str:
+    icons = {
+        "fcpxml": "▣",
+        "markers_edl": "⚑",
+        "otio": "◈",
+        "captions_srt": "▤",
+        "preview_mp4": "▶",
+        "storyboard": "◫",
+        "trace": "≡",
+        "report": "{}",
+        "report_html": "◰",
+    }
+    return icons.get(key, "·")
+
+
+def build_report_html(
+    report: RunReport,
+    *,
+    brand_bible: BrandBible | None = None,
+) -> str:
+    """Render a `RunReport` into a full-viewport 3-pane studio QC workbench."""
     status_kind = (
         "pass"
         if report.status == "completed"
@@ -59,153 +106,213 @@ def build_report_html(report: RunReport) -> str:
         else "review"
     )
     pass_rate = round((report.passed_shots / report.total_shots) * 100) if report.total_shots else 0
-
-    # Proportional storyboard timeline ribbon
     total_dur = max(0.001, report.duration_seconds)
-    timeline_segments: list[str] = []
-    cursor = 0.0
-    for ex in report.executions:
-        width_pct = (ex.shot.duration_seconds / total_dur) * 100.0
-        seg_color = "#EF4444" if ex.flagged_for_review else "#10B981"
-        retried = len(ex.attempts) > 1
-        marker = "▲" if ex.flagged_for_review else ("↻" if retried else "✓")
-        timeline_segments.append(
-            f'<a class="tl-seg" href="#{html.escape(ex.shot.shot_id)}" '
-            f'style="width:{width_pct:.3f}%;border-top-color:{seg_color};">'
-            f'<span class="tl-top">'
-            f'<span class="mono">{html.escape(ex.shot.shot_id)}</span>'
-            f'<span style="color:{seg_color};">{marker}</span>'
-            f"</span>"
-            f'<span class="tl-title">{html.escape(ex.shot.title)}</span>'
-            f'<span class="tl-tc mono">{_format_mmss(cursor)} &ndash; '
-            f"{_format_mmss(cursor + ex.shot.duration_seconds)}</span>"
-            f"</a>"
-        )
-        cursor += ex.shot.duration_seconds
+    max_latency = max(
+        (sum(a.latency_ms for a in ex.attempts) for ex in report.executions),
+        default=1.0,
+    )
+    max_latency = max(max_latency, 0.1)
 
-    # Shot-by-shot audit sections
-    shot_blocks: list[str] = []
-    t_cursor = 0.0
+    primary_swatch = brand_bible.primary_color if brand_bible else "#0F172A"
+    accent_swatch = brand_bible.accent_color if brand_bible else "#FFFFFF"
+    brand_style_text = (
+        brand_bible.visual_style if brand_bible else "High-contrast dark product cinematography"
+    )
+    brand_tone_text = brand_bible.tone if brand_bible else "Developer-native"
+
+    # Left-rail shot queue & deliverables
+    queue_items: list[str] = []
+    # Multi-track timeline segments
+    v1_segs: list[str] = []
+    qc_segs: list[str] = []
+    a1_segs: list[str] = []
+    ruler_ticks: list[str] = []
+    # Center 2-column shot cards
+    shot_cards: list[str] = []
+    # Right-rail telemetry bars
+    score_chart_rows: list[str] = []
+    latency_chart_rows: list[str] = []
+
+    cursor = 0.0
     for ex in report.executions:
         shot = ex.shot
         sel = ex.selected
-        kind = "review" if ex.flagged_for_review else "pass"
-        label = "NEEDS REVIEW" if ex.flagged_for_review else "APPROVED"
-        t_start = _format_mmss(t_cursor)
-        t_end = _format_mmss(t_cursor + shot.duration_seconds)
-        t_cursor += shot.duration_seconds
+        width_pct = (shot.duration_seconds / total_dur) * 100.0
+        t_start = _format_mmss(cursor)
+        t_end = _format_mmss(cursor + shot.duration_seconds)
+        dot_color = "#EF4444" if ex.flagged_for_review else "#10B981"
+        retried = len(ex.attempts) > 1
+        qc_symbol = (
+            "▲ REVIEW" if ex.flagged_for_review else ("↻ RETRY PASS" if retried else "✓ PASS")
+        )
+        qc_bg = "#2A0A0A" if ex.flagged_for_review else ("#1C1606" if retried else "#041E16")
+        qc_fg = "#FCA5A5" if ex.flagged_for_review else ("#FCD34D" if retried else "#6EE7B7")
 
-        spec_items = [
-            ("SHOT", shot.shot_size or "—"),
-            ("CAMERA", shot.camera_direction or "—"),
-            ("LIGHTING", shot.lighting_mood or "—"),
-            ("TRANSITION", shot.transition_in or "cut"),
-            ("ANCHOR REF", shot.visual_anchor_ref or "—"),
-        ]
-        spec_html = "".join(
-            f'<div class="spec-cell">'
-            f'<div class="micro">{html.escape(k)}</div>'
-            f'<div class="spec-val">{html.escape(v)}</div>'
-            f"</div>"
-            for k, v in spec_items
+        # Left queue
+        queue_items.append(
+            f'<a class="q-item" href="#{html.escape(shot.shot_id)}">'
+            f'<span class="dot" style="background:{dot_color};"></span>'
+            f'<span class="q-main">'
+            f'<span class="q-title">{html.escape(shot.title)}</span>'
+            f'<span class="q-sub mono">{html.escape(shot.shot_id)} &middot; '
+            f"{html.escape(shot.shot_size or 'MS')} &middot; {shot.duration_seconds:.1f}s</span>"
+            f"</span>"
+            f'<span class="q-score mono">{sel.critic.overall_score:.2f}</span>'
+            f"</a>"
         )
 
+        # Ruler & Tracks
+        ruler_ticks.append(
+            f'<div class="tick mono" style="width:{width_pct:.3f}%;"><span>{t_start}</span></div>'
+        )
+        v1_segs.append(
+            f'<a class="tk-clip" href="#{html.escape(shot.shot_id)}" '
+            f'style="width:{width_pct:.3f}%;">'
+            f'<span class="tk-id mono">{html.escape(shot.shot_id)} '
+            f"[{html.escape(shot.shot_size or 'MS')}]</span>"
+            f'<span class="tk-name">{html.escape(shot.title)}</span>'
+            f"</a>"
+        )
+        qc_segs.append(
+            f'<div class="tk-qc mono" style="width:{width_pct:.3f}%;'
+            f'background:{qc_bg};color:{qc_fg};border-left-color:{dot_color};">'
+            f"{qc_symbol}</div>"
+        )
+        audio_label = html.escape((shot.audio_cue or shot.narration or "Silent")[:28])
+        a1_segs.append(
+            f'<div class="tk-aud mono" style="width:{width_pct:.3f}%;">♪ {audio_label}</div>'
+        )
+
+        # Right telemetry bars
+        score_pct = max(0, min(100, round(sel.critic.overall_score * 100)))
+        score_chart_rows.append(
+            f'<div class="chart-row">'
+            f'<span class="chart-lbl mono">{html.escape(shot.shot_id)}</span>'
+            f'<div class="chart-track">'
+            f'<div class="chart-fill" style="width:{score_pct}%;background:{dot_color};"></div>'
+            f"</div>"
+            f'<span class="chart-val mono">{sel.critic.overall_score:.2f}</span>'
+            f"</div>"
+        )
+        shot_ms = sum(a.latency_ms for a in ex.attempts)
+        lat_pct = max(4, min(100, round((shot_ms / max_latency) * 100)))
+        latency_chart_rows.append(
+            f'<div class="chart-row">'
+            f'<span class="chart-lbl mono">{html.escape(shot.shot_id)}</span>'
+            f'<div class="chart-track">'
+            f'<div class="chart-fill" style="width:{lat_pct}%;background:#FFFFFF;"></div>'
+            f"</div>"
+            f'<span class="chart-val mono">{shot_ms:.0f}ms</span>'
+            f"</div>"
+        )
+
+        # Card visual viewfinder preview (pure CSS + BrandBible colors — zero external assets!)
+        safe_primary = html.escape(primary_swatch)
+        safe_accent = html.escape(accent_swatch)
+        shot_size_esc = html.escape(shot.shot_size or "MS")
+        preview_box = (
+            f'<div class="frame-box" style="background:'
+            f"radial-gradient(circle at 82% 24%, {safe_accent}33 0%, transparent 52%), "
+            f'linear-gradient(135deg, {safe_primary} 0%, #050506 100%);">'
+            '<span class="vf vf-tl"></span><span class="vf vf-tr"></span>'
+            '<span class="vf vf-bl"></span><span class="vf vf-br"></span>'
+            f'<div class="frame-top mono">'
+            f'<span class="frame-pill">{shot_size_esc}</span>'
+            f"<span>{html.escape(shot.transition_in.upper())}</span>"
+            f"</div>"
+            f'<div class="frame-center">'
+            f'<div class="frame-title">{html.escape(shot.title)}</div>'
+            f'<div class="frame-cam mono">{html.escape(shot.camera_direction)}</div>'
+            f"</div>"
+            f'<div class="frame-bot mono">'
+            f"<span>{t_start} &rarr; {t_end}</span>"
+            f"<span>{shot.duration_seconds:.1f}s &middot; "
+            f"{html.escape(shot.visual_anchor_ref or 'SEED')}</span>"
+            f"</div>"
+            "</div>"
+        )
+
+        # Collapsible take ledger
         attempt_rows: list[str] = []
         for att in ex.attempts:
             is_sel = att.attempt == ex.selected_attempt
-            sel_mark = "● SELECTED" if is_sel else "○ DISCARDED"
-            att_status = "PASS" if att.critic.passed else "FAIL"
+            sel_tag = "● SELECTED" if is_sel else "○ SKIPPED"
             att_color = "#10B981" if att.critic.passed else "#EF4444"
+            att_lbl = "PASS" if att.critic.passed else "FAIL"
             attempt_rows.append(
                 f"<tr>"
                 f'<td class="mono">#{att.attempt}</td>'
-                f'<td class="mono" style="color:{att_color};">{att_status}</td>'
+                f'<td class="mono" style="color:{att_color};">{att_lbl}</td>'
                 f'<td class="mono">{att.critic.overall_score:.3f}</td>'
                 f'<td class="mono">${att.asset.cost_usd + att.critic_cost_usd:.4f}</td>'
-                f'<td class="mono">{att.latency_ms:.0f} ms</td>'
-                f'<td class="micro">{sel_mark}</td>'
+                f'<td class="mono">{att.latency_ms:.0f}ms</td>'
+                f'<td class="micro">{sel_tag}</td>'
                 f"<td>{html.escape(att.critic.feedback)}</td>"
                 f"</tr>"
             )
 
-        review_callout = (
-            f'<div class="callout">'
-            f'<span class="micro" style="color:#EF4444;">▲ ESCALATION NOTE</span>'
-            f"<p>{html.escape(ex.review_note)}</p>"
-            f"</div>"
+        escalation = (
+            f'<div class="escalation">'
+            f'<span class="micro" style="color:#EF4444;">▲ HUMAN REVIEW</span>'
+            f" {html.escape(ex.review_note)}</div>"
             if ex.review_note
             else ""
         )
-        pacing_html = (
-            f'<div class="pacing"><span class="micro">PACING</span> '
-            f"{html.escape(shot.pacing_note)}</div>"
-            if shot.pacing_note
-            else ""
+
+        shot_badge_label = "REVIEW" if ex.flagged_for_review else "APPROVED"
+        shot_badge_kind = "review" if ex.flagged_for_review else "pass"
+        lighting_txt = html.escape(shot.lighting_mood or "Default studio")
+        pacing_txt = html.escape(shot.pacing_note or "Standard cut")
+        shot_cards.append(
+            f'<article class="card" id="{html.escape(shot.shot_id)}">'
+            f'<div class="card-head">'
+            f'<div class="card-head-left">'
+            f'<span class="id-chip mono">{html.escape(shot.shot_id)}</span>'
+            f"<h3>{html.escape(shot.title)}</h3>"
+            f"</div>"
+            f'<div class="card-head-right">'
+            f'<span class="mono muted" style="font-size:11px;">{len(ex.attempts)} take(s)</span>'
+            f"{_status_badge(shot_badge_label, shot_badge_kind)}"
+            f"</div>"
+            f"</div>"
+            f"{preview_box}"
+            f'<div class="card-meta">'
+            f'<div><span class="micro">LIGHTING</span>'
+            f'<div class="meta-val">{lighting_txt}</div></div>'
+            f'<div><span class="micro">PACING</span>'
+            f'<div class="meta-val">{pacing_txt}</div></div>'
+            f"</div>"
+            f'<div class="score-strip">'
+            f"{_score_bar('MATCH', sel.critic.match)}"
+            f"{_score_bar('VISUAL', sel.critic.visual_quality)}"
+            f"{_score_bar('CONTINUITY', sel.critic.continuity)}"
+            f"</div>"
+            f'<p class="prompt-line">{html.escape(sel.asset.prompt_used)}</p>'
+            f"{escalation}"
+            f"<details {'open' if retried or ex.flagged_for_review else ''}>"
+            f'<summary class="mono">AUDIT LOG &middot; {len(ex.attempts)} ATTEMPT(S)</summary>'
+            f'<div class="tbl-wrap"><table>'
+            f"<thead><tr><th>#</th><th>GATE</th><th>SCORE</th><th>COST</th>"
+            f"<th>TIME</th><th>STATE</th><th>NOTES</th></tr></thead>"
+            f"<tbody>{''.join(attempt_rows)}</tbody></table></div>"
+            f"</details>"
+            f"</article>"
         )
+        cursor += shot.duration_seconds
 
-        shot_blocks.append(
-            f"""
-            <article class="shot" id="{html.escape(shot.shot_id)}">
-              <div class="shot-head">
-                <div class="shot-title-group">
-                  <span class="shot-id mono">{html.escape(shot.shot_id)}</span>
-                  <h3>{html.escape(shot.title)}</h3>
-                  <span class="tc mono">{t_start} &rarr; {t_end}</span>
-                </div>
-                <div class="shot-actions">
-                  <span class="mono muted">{len(ex.attempts)} take(s)</span>
-                  {_status_stamp(label, kind)}
-                </div>
-              </div>
-
-              <div class="spec-grid">{spec_html}</div>
-
-              <div class="shot-body">
-                <div class="prompt-col">
-                  <div class="micro">VISUAL DIRECTION PROMPT</div>
-                  <p class="prompt-text">{html.escape(sel.asset.prompt_used)}</p>
-                  {pacing_html}
-                  {review_callout}
-                </div>
-                <div class="score-col">
-                  {_score_bar("MATCH", sel.critic.match)}
-                  {_score_bar("VISUAL", sel.critic.visual_quality)}
-                  {_score_bar("CONTINUITY", sel.critic.continuity)}
-                </div>
-              </div>
-
-              <details {"open" if len(ex.attempts) > 1 or ex.flagged_for_review else ""}>
-                <summary class="mono">AUDIT LOG &mdash; {len(ex.attempts)} ATTEMPT(S)</summary>
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>TAKE</th><th>GATE</th><th>SCORE</th><th>COST</th>
-                        <th>TIME</th><th>DISPOSITION</th><th>CRITIC NOTES</th>
-                      </tr>
-                    </thead>
-                    <tbody>{"".join(attempt_rows)}</tbody>
-                  </table>
-                </div>
-              </details>
-            </article>
-            """
-        )
-
-    artifact_rows = "\n".join(
-        f"<tr>"
-        f'<td class="mono muted">{html.escape(k.upper())}</td>'
-        f'<td><a class="file-link mono" href="{html.escape(Path(v).name)}">'
-        f"{html.escape(Path(v).name)} ↗</a></td>"
-        f"</tr>"
+    artifact_links = "\n".join(
+        f'<a class="dl-item" href="{html.escape(Path(v).name)}">'
+        f'<span class="dl-ico mono">{_artifact_icon(k)}</span>'
+        f'<span class="dl-name mono">{html.escape(Path(v).name)}</span>'
+        f'<span class="dl-arr">↗</span>'
+        f"</a>"
         for k, v in report.artifacts.items()
     )
-    warning_rows = (
+    advisories_html = (
         "\n".join(
-            f'<div class="warn-line"><span style="color:#F59E0B;">▲</span> {html.escape(w)}</div>'
-            for w in report.warnings
+            f'<div class="adv-item"><span>▲</span> {html.escape(w)}</div>' for w in report.warnings
         )
-        or '<div class="muted mono">✓ No runtime warnings or budget escalations.</div>'
+        or '<div class="adv-ok mono">✓ All checks clean &middot; Zero budget escalations.</div>'
     )
 
     return f"""<!doctype html>
@@ -213,17 +320,15 @@ def build_report_html(report: RunReport) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WIERATE QC &mdash; {html.escape(report.project_name)}</title>
+  <title>WIERATE STUDIO &mdash; {html.escape(report.project_name)}</title>
   <style>
     :root {{ color-scheme: dark; }}
     * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      background: #000000;
-      color: #F4F4F5;
+    html, body {{
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: #000000; color: #F4F4F5;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
-      line-height: 1.5;
     }}
     .mono {{
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -231,259 +336,453 @@ def build_report_html(report: RunReport) -> str:
     }}
     .micro {{
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: #A1A1AA;
+      font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #A1A1AA;
     }}
     .muted {{ color: #A1A1AA; }}
-    .page {{ max-width: 1180px; margin: 0 auto; padding: 48px 32px 64px; }}
+    .dot {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }}
+    .badge {{
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
+      border: 1px solid; border-radius: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.09em; white-space: nowrap;
+    }}
 
-    /* Masthead */
+    /* Full-Viewport App Shell */
+    .shell {{
+      display: grid;
+      grid-template-rows: 52px minmax(0, 1fr);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }}
     .topbar {{
       display: flex; justify-content: space-between; align-items: center;
-      padding-bottom: 20px; border-bottom: 1px solid #27272A;
+      padding: 0 20px; background: #050506; border-bottom: 1px solid #232327;
     }}
+    .tb-left, .tb-right {{ display: flex; align-items: center; gap: 14px; }}
+    .brand {{ display: inline-flex; align-items: center; gap: 9px; text-decoration: none; }}
     .wordmark {{
-      font-size: 13px; font-weight: 700; letter-spacing: 0.22em; color: #FFFFFF;
+      font-size: 13px; font-weight: 800; letter-spacing: 0.2em; color: #FFFFFF;
     }}
-    .doc-ref {{ font-size: 12px; color: #A1A1AA; margin-left: 12px; }}
-    .hero {{
+    .sep {{ color: #3F3F46; }}
+    .crumb {{ font-size: 12px; color: #A1A1AA; }}
+    .crumb strong {{ color: #FFFFFF; font-weight: 600; }}
+    .ver-pill {{
+      border: 1px solid #27272A; padding: 2px 8px; border-radius: 2px;
+      font-size: 10px; color: #D4D4D8;
+    }}
+
+    /* 3-Pane Body */
+    .workspace {{
+      display: grid;
+      grid-template-columns: 256px minmax(0, 1fr) 316px;
+      min-height: 0;
+      width: 100%;
+    }}
+    @media (max-width: 1180px) {{
+      .workspace {{ grid-template-columns: 230px minmax(0, 1fr); }}
+      .rail-right {{ display: none; }}
+    }}
+    @media (max-width: 780px) {{
+      .shell {{ height: auto; overflow: auto; }}
+      .workspace {{ grid-template-columns: 1fr; }}
+      .rail-left {{ border-right: 0; border-bottom: 1px solid #232327; }}
+    }}
+
+    .rail-left, .rail-right {{
+      background: #070709; overflow-y: auto; display: flex; flex-direction: column;
+    }}
+    .rail-left {{ border-right: 1px solid #232327; }}
+    .rail-right {{ border-left: 1px solid #232327; }}
+    .rail-sec {{ padding: 16px 18px; border-bottom: 1px solid #1C1C20; }}
+    .rail-sec h4 {{
+      margin: 0 0 12px; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.14em; text-transform: uppercase; color: #71717A;
+    }}
+
+    /* Brand Swatches */
+    .swatches {{ display: flex; gap: 8px; margin-bottom: 10px; }}
+    .swatch {{
+      flex: 1; height: 28px; border: 1px solid #3F3F46; border-radius: 2px;
+      display: flex; align-items: flex-end; padding: 3px 6px;
+      font-size: 9px; font-family: ui-monospace, monospace; color: #FFFFFF;
+      text-shadow: 0 1px 2px #000000;
+    }}
+    .brand-note {{ font-size: 12px; color: #D4D4D8; line-height: 1.4; margin: 0; }}
+
+    /* Shot Queue */
+    .q-item {{
+      display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+      margin: 0 -10px; border-radius: 2px; text-decoration: none; color: inherit;
+    }}
+    .q-item:hover {{ background: #141418; }}
+    .q-main {{ display: flex; flex-direction: column; min-width: 0; flex: 1; }}
+    .q-title {{
+      font-size: 13px; font-weight: 600; color: #F4F4F5;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }}
+    .q-sub {{ font-size: 10px; color: #71717A; }}
+    .q-score {{ font-size: 12px; color: #FFFFFF; font-weight: 600; }}
+
+    /* Deliverables */
+    .dl-item {{
+      display: flex; align-items: center; gap: 9px; padding: 7px 10px; margin: 0 -10px;
+      text-decoration: none; color: #E4E4E7; border-radius: 2px; font-size: 12px;
+    }}
+    .dl-item:hover {{ background: #141418; color: #FFFFFF; }}
+    .dl-ico {{ width: 18px; text-align: center; color: #A1A1AA; }}
+    .dl-name {{ flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+    .dl-arr {{ color: #71717A; font-size: 11px; }}
+
+    .org-foot {{
+      margin-top: auto; padding: 14px 18px; font-size: 10px; color: #52525B;
+      border-top: 1px solid #1C1C20; line-height: 1.5;
+    }}
+
+    /* Main Center Canvas */
+    .canvas {{ overflow-y: auto; padding: 20px 24px 48px; background: #000000; }}
+    .canvas-head {{
       display: flex; justify-content: space-between; align-items: flex-end;
-      gap: 24px; padding: 36px 0 28px; border-bottom: 1px solid #27272A;
-      flex-wrap: wrap;
+      gap: 16px; margin-bottom: 16px; flex-wrap: wrap;
     }}
-    h1 {{
-      margin: 8px 0 0; font-size: 40px; line-height: 1.08;
-      font-weight: 700; letter-spacing: -0.03em; color: #FFFFFF;
+    .canvas-head h1 {{
+      margin: 4px 0 0; font-size: 26px; font-weight: 700;
+      letter-spacing: -0.025em; color: #FFFFFF;
     }}
-    .meta-line {{
-      display: flex; flex-wrap: wrap; gap: 20px; margin-top: 14px;
-      font-size: 12px; color: #D4D4D8;
-    }}
-    .stamp {{
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 5px 12px; border: 1px solid; border-radius: 3px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px; font-weight: 700; letter-spacing: 0.1em;
-      white-space: nowrap;
-    }}
-    .dot {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; }}
+    .prov-line {{ display: flex; gap: 16px; font-size: 11px; color: #A1A1AA; flex-wrap: wrap; }}
+    .prov-line strong {{ color: #FFFFFF; }}
 
-    /* KPI Strip */
-    .kpi-strip {{
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      border-bottom: 1px solid #27272A;
+    /* Multi-track Timeline Board */
+    .tl-board {{
+      border: 1px solid #232327; background: #070709; border-radius: 3px;
+      margin-bottom: 22px; overflow: hidden;
     }}
-    .kpi {{
-      padding: 24px 20px; border-right: 1px solid #1C1C1E;
+    .tl-row {{
+      display: grid; grid-template-columns: 78px minmax(0, 1fr); border-top: 1px solid #18181B;
     }}
-    .kpi:first-child {{ padding-left: 0; }}
-    .kpi:last-child {{ border-right: 0; }}
-    .kpi-val {{
-      margin-top: 6px; font-size: 30px; font-weight: 600;
-      letter-spacing: -0.02em; color: #FFFFFF;
+    .tl-row:first-child {{ border-top: 0; }}
+    .tl-lbl {{
+      padding: 8px 10px; font-size: 9px; letter-spacing: 0.12em; color: #71717A;
+      background: #0B0B0E; border-right: 1px solid #1C1C20;
+      display: flex; align-items: center;
+    }}
+    .tl-lane {{ display: flex; min-width: 0; }}
+    .tick {{
+      padding: 5px 8px; font-size: 10px; color: #71717A;
+      border-right: 1px solid #18181B; background: #050506;
+    }}
+    .tk-clip {{
+      padding: 10px 10px; background: #101014; border-right: 1px solid #000000;
+      text-decoration: none; color: inherit; display: flex; flex-direction: column;
+      gap: 2px; min-width: 0; border-top: 2px solid #FFFFFF;
+    }}
+    .tk-clip:hover {{ background: #18181E; }}
+    .tk-id {{ font-size: 9px; color: #A1A1AA; }}
+    .tk-name {{
+      font-size: 12px; font-weight: 600; color: #FFFFFF;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }}
+    .tk-qc {{
+      padding: 6px 10px; font-size: 10px; font-weight: 700;
+      border-left: 3px solid; border-right: 1px solid #000000;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }}
+    .tk-aud {{
+      padding: 6px 10px; font-size: 10px; color: #A1A1AA; background: #0A0A0D;
+      border-right: 1px solid #000000; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis;
     }}
 
-    /* Timeline Ribbon */
-    .section-head {{
-      display: flex; justify-content: space-between; align-items: baseline;
-      margin: 44px 0 14px; padding-bottom: 10px; border-bottom: 1px solid #27272A;
+    /* 2-Column Responsive Production Card Grid */
+    .shot-grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+      gap: 16px;
     }}
-    .section-head h2 {{
-      margin: 0; font-size: 12px; font-weight: 700;
-      letter-spacing: 0.14em; text-transform: uppercase; color: #FFFFFF;
-    }}
-    .timeline {{
-      display: flex; gap: 2px; background: #18181B; border: 1px solid #27272A;
-      border-radius: 3px; overflow: hidden;
-    }}
-    .tl-seg {{
-      display: flex; flex-direction: column; gap: 4px; padding: 14px 14px;
-      background: #0A0A0A; border-top: 3px solid #FFFFFF; text-decoration: none;
-      color: inherit; min-width: 110px; transition: background 0.12s ease;
-    }}
-    .tl-seg:hover {{ background: #141416; }}
-    .tl-top {{ display: flex; justify-content: space-between; font-size: 11px; color: #A1A1AA; }}
-    .tl-title {{ font-size: 14px; font-weight: 600; color: #FFFFFF; }}
-    .tl-tc {{ font-size: 11px; color: #71717A; margin-top: 2px; }}
+    @media (max-width: 520px) {{ .shot-grid {{ grid-template-columns: 1fr; }} }}
 
-    /* Shot Cards */
-    .shot {{
-      background: #09090B; border: 1px solid #27272A; border-radius: 3px;
-      margin-bottom: 18px; overflow: hidden;
+    .card {{
+      background: #09090B; border: 1px solid #232327; border-radius: 3px;
+      display: flex; flex-direction: column; overflow: hidden;
     }}
-    .shot-head {{
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 16px; padding: 16px 22px; background: #0E0E11;
-      border-bottom: 1px solid #27272A; flex-wrap: wrap;
+    .card-head {{
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 14px; background: #0D0D10; border-bottom: 1px solid #1C1C20;
     }}
-    .shot-title-group {{ display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }}
-    .shot-id {{
-      font-size: 12px; color: #000000; background: #FFFFFF;
-      padding: 2px 7px; border-radius: 2px; font-weight: 700;
+    .card-head-left, .card-head-right {{
+      display: flex; align-items: center; gap: 9px; min-width: 0;
     }}
-    .shot h3 {{ margin: 0; font-size: 18px; font-weight: 600; color: #FFFFFF; }}
-    .tc {{ font-size: 12px; color: #A1A1AA; }}
-    .shot-actions {{ display: flex; align-items: center; gap: 12px; }}
+    .id-chip {{
+      background: #FFFFFF; color: #000000; font-size: 10px; font-weight: 800;
+      padding: 2px 6px; border-radius: 2px; flex-shrink: 0;
+    }}
+    .card h3 {{
+      margin: 0; font-size: 14px; font-weight: 600; color: #FFFFFF;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }}
 
-    .spec-grid {{
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      border-bottom: 1px solid #1F1F23; background: #050506;
+    /* Viewfinder Shot Preview Frame */
+    .frame-box {{
+      position: relative; aspect-ratio: 16 / 7.5; padding: 12px 14px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      border-bottom: 1px solid #1C1C20; overflow: hidden;
     }}
-    .spec-cell {{ padding: 12px 22px; border-right: 1px solid #18181B; }}
-    .spec-cell:last-child {{ border-right: 0; }}
-    .spec-val {{ margin-top: 4px; font-size: 13px; color: #E4E4E7; }}
-
-    .shot-body {{
-      display: grid; grid-template-columns: 1.65fr 1fr; gap: 28px; padding: 22px;
+    .vf {{
+      position: absolute; width: 10px; height: 10px; border-color: rgba(255,255,255,0.45);
+      border-style: solid; pointer-events: none;
     }}
-    @media (max-width: 780px) {{ .shot-body {{ grid-template-columns: 1fr; }} }}
-    .prompt-text {{ margin: 8px 0 0; font-size: 15px; color: #F4F4F5; line-height: 1.6; }}
-    .pacing {{ margin-top: 12px; font-size: 13px; color: #D4D4D8; }}
-    .callout {{
-      margin-top: 14px; padding: 12px 14px;
-      border-left: 2px solid #EF4444; background: #140707;
+    .vf-tl {{ top: 8px; left: 8px; border-width: 1px 0 0 1px; }}
+    .vf-tr {{ top: 8px; right: 8px; border-width: 1px 1px 0 0; }}
+    .vf-bl {{ bottom: 8px; left: 8px; border-width: 0 0 1px 1px; }}
+    .vf-br {{ bottom: 8px; right: 8px; border-width: 0 1px 1px 0; }}
+    .frame-top, .frame-bot {{
+      display: flex; justify-content: space-between; font-size: 10px; color: #D4D4D8;
+      position: relative; z-index: 1;
     }}
-    .callout p {{ margin: 4px 0 0; font-size: 13px; color: #FECACA; }}
+    .frame-pill {{
+      background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.28);
+      color: #FFFFFF; padding: 1px 6px; font-weight: 700;
+    }}
+    .frame-center {{ position: relative; z-index: 1; padding: 4px 6px; }}
+    .frame-title {{
+      font-size: 20px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.02em;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.8);
+    }}
+    .frame-cam {{ font-size: 11px; color: #E4E4E7; margin-top: 2px; }}
 
-    .score-col {{ display: flex; flex-direction: column; justify-content: center; gap: 14px; }}
-    .metric-row {{ display: flex; justify-content: space-between; font-size: 12px; }}
-    .metric-row .mono {{ color: #FFFFFF; font-weight: 600; }}
-    .track {{ height: 4px; background: #27272A; margin-top: 6px; }}
-    .fill {{ height: 100%; }}
+    .card-meta {{
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+      padding: 12px 14px; border-bottom: 1px solid #1C1C20; background: #050507;
+    }}
+    .meta-val {{ font-size: 12px; color: #E4E4E7; margin-top: 3px; line-height: 1.35; }}
 
-    details {{ border-top: 1px solid #1F1F23; background: #050506; }}
+    .score-strip {{
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+      padding: 11px 14px; border-bottom: 1px solid #1C1C20;
+    }}
+    .sbar-top {{ display: flex; justify-content: space-between; font-size: 11px; }}
+    .sbar-top .mono {{ color: #FFFFFF; font-weight: 600; }}
+    .sbar-track {{ height: 3px; background: #27272A; margin-top: 5px; }}
+    .sbar-fill {{ height: 100%; }}
+
+    .prompt-line {{
+      margin: 0; padding: 12px 14px; font-size: 12.5px; color: #D4D4D8; line-height: 1.5;
+    }}
+    .escalation {{
+      margin: 0 14px 12px; padding: 9px 11px; font-size: 12px; color: #FECACA;
+      background: #1A0808; border-left: 2px solid #EF4444;
+    }}
+
+    details {{ border-top: 1px solid #1C1C20; background: #050507; margin-top: auto; }}
     summary {{
-      padding: 12px 22px; font-size: 11px; letter-spacing: 0.1em;
-      color: #A1A1AA; cursor: pointer; user-select: none;
+      padding: 9px 14px; font-size: 10px; letter-spacing: 0.1em; color: #A1A1AA;
+      cursor: pointer; user-select: none;
     }}
     summary:hover {{ color: #FFFFFF; }}
-    .table-wrap {{ overflow-x: auto; }}
-    table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+    .tbl-wrap {{ overflow-x: auto; }}
+    table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; }}
     th, td {{
-      text-align: left; padding: 10px 16px; border-top: 1px solid #1F1F23; vertical-align: top;
+      text-align: left; padding: 7px 10px; border-top: 1px solid #1C1C20; vertical-align: top;
     }}
     th {{
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 10px; letter-spacing: 0.1em; color: #71717A; font-weight: 600;
+      font-family: ui-monospace, monospace; font-size: 9px;
+      letter-spacing: 0.08em; color: #71717A;
     }}
     td {{ color: #E4E4E7; }}
 
-    /* Footer Panels */
-    .footer-grid {{
-      display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px;
+    /* Right Telemetry Rail */
+    .donut-wrap {{ display: flex; justify-content: center; padding: 6px 0 4px; }}
+    .donut {{ width: 124px; height: 124px; }}
+    .kpi-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #1C1C20; }}
+    .kpi-box {{ background: #070709; padding: 12px 14px; }}
+    .kpi-num {{ font-size: 20px; font-weight: 700; color: #FFFFFF; margin-top: 3px; }}
+
+    .chart-row {{
+      display: grid; grid-template-columns: 52px minmax(0, 1fr) 48px;
+      align-items: center; gap: 8px; margin-bottom: 9px;
     }}
-    @media (max-width: 780px) {{ .footer-grid {{ grid-template-columns: 1fr; }} }}
-    .panel {{
-      background: #09090B; border: 1px solid #27272A; border-radius: 3px; padding: 20px 22px;
-    }}
-    .panel h4 {{
-      margin: 0 0 12px; font-size: 11px; letter-spacing: 0.12em;
-      text-transform: uppercase; color: #FFFFFF;
-    }}
-    .file-link {{ color: #FFFFFF; text-decoration: none; border-bottom: 1px solid #3F3F46; }}
-    .file-link:hover {{ border-bottom-color: #FFFFFF; }}
-    .warn-line {{ font-size: 13px; color: #FDE68A; padding: 6px 0; }}
-    .signoff {{
-      display: flex; justify-content: space-between; margin-top: 40px; padding-top: 16px;
-      border-top: 1px solid #27272A; font-size: 11px; color: #71717A;
+    .chart-row:last-child {{ margin-bottom: 0; }}
+    .chart-lbl {{ font-size: 10px; color: #A1A1AA; }}
+    .chart-track {{ height: 6px; background: #18181B; }}
+    .chart-fill {{ height: 100%; }}
+    .chart-val {{ font-size: 10px; color: #FFFFFF; text-align: right; }}
+
+    .adv-item {{ font-size: 12px; color: #FDE68A; padding: 5px 0; }}
+    .adv-ok {{ font-size: 11px; color: #6EE7B7; }}
+    .sec-note {{
+      font-size: 10px; color: #71717A; line-height: 1.5; margin-top: auto;
+      padding: 14px 18px; border-top: 1px solid #1C1C20;
     }}
   </style>
 </head>
 <body>
-  <div class="page">
-    <div class="topbar">
-      <div>
-        <span class="wordmark">WIERATE</span>
-        <span class="doc-ref mono">/ PRODUCTION QC SHEET</span>
+  <div class="shell">
+    <header class="topbar">
+      <div class="tb-left">
+        <a class="brand" href="#">
+          {_LOGO_SVG}
+          <span class="wordmark">WIERATE</span>
+        </a>
+        <span class="sep">/</span>
+        <span class="crumb mono">
+          STUDIO QC &nbsp;/&nbsp; <strong>{html.escape(report.project_name)}</strong>
+        </span>
       </div>
-      <div class="mono muted" style="font-size:11px;">PIPELINE v0.5.0</div>
-    </div>
-
-    <header class="hero">
-      <div>
-        <div class="micro">AUTOMATED VIDEO QUALITY AUDIT</div>
-        <h1>{html.escape(report.project_name)}</h1>
-        <div class="meta-line mono">
-          <span>DIRECTOR: <strong>{html.escape(report.director_provider)}</strong></span>
-          <span>CLIP: <strong>{html.escape(report.clip_provider)}</strong></span>
-          <span>CRITIC: <strong>{html.escape(report.critic_provider)}</strong></span>
-        </div>
+      <div class="tb-right">
+        <span class="ver-pill mono">v0.5.0</span>
+        {_status_badge(report.status.upper(), status_kind)}
       </div>
-      {_status_stamp(report.status.upper(), status_kind)}
     </header>
 
-    <section class="kpi-strip">
-      <div class="kpi">
-        <div class="micro">PASS RATE</div>
-        <div class="kpi-val mono">{pass_rate}%</div>
-      </div>
-      <div class="kpi">
-        <div class="micro">SHOTS VERIFIED</div>
-        <div class="kpi-val mono">{report.passed_shots}/{report.total_shots}</div>
-      </div>
-      <div class="kpi">
-        <div class="micro">TOTAL TAKES</div>
-        <div class="kpi-val mono">{report.total_attempts}</div>
-      </div>
-      <div class="kpi">
-        <div class="micro">RUNTIME</div>
-        <div class="kpi-val mono">{report.duration_seconds:.1f}s</div>
-      </div>
-      <div class="kpi">
-        <div class="micro">COMPUTE COST</div>
-        <div class="kpi-val mono">${report.total_cost_usd:.4f}</div>
-      </div>
-      <div class="kpi">
-        <div class="micro">WALL TIME</div>
-        <div class="kpi-val mono">{report.elapsed_ms:.0f}ms</div>
-      </div>
-    </section>
+    <div class="workspace">
+      <!-- LEFT SIDEBAR -->
+      <aside class="rail-left">
+        <div class="rail-sec">
+          <h4>Brand Identity</h4>
+          <div class="swatches">
+            <div class="swatch" style="background:{html.escape(primary_swatch)};">
+              {html.escape(primary_swatch)}
+            </div>
+            <div
+              class="swatch"
+              style="background:{html.escape(accent_swatch)};color:#000000;text-shadow:none;"
+            >
+              {html.escape(accent_swatch)}
+            </div>
+          </div>
+          <p class="brand-note">{html.escape(brand_style_text)}</p>
+          <div class="micro" style="margin-top:8px;">TONE: {html.escape(brand_tone_text)}</div>
+        </div>
 
-    <div class="section-head">
-      <h2>01 &mdash; Timeline Sequence</h2>
-      <span class="mono muted" style="font-size:11px;">
-        00:00 &rarr; {_format_mmss(report.duration_seconds)} &middot; CLICK SHOT TO INSPECT
-      </span>
-    </div>
-    <div class="timeline">{"".join(timeline_segments)}</div>
+        <div class="rail-sec">
+          <h4>Shot Queue ({report.total_shots})</h4>
+          {"".join(queue_items)}
+        </div>
 
-    <div class="section-head">
-      <h2>02 &mdash; Shot-by-Shot Production Audit</h2>
-      <span class="mono muted" style="font-size:11px;">
-        {report.flagged_shots} FLAGGED &middot; {report.passed_shots} APPROVED
-      </span>
-    </div>
-    {"".join(shot_blocks)}
+        <div class="rail-sec">
+          <h4>Deliverables</h4>
+          {artifact_links}
+        </div>
 
-    <div class="section-head">
-      <h2>03 &mdash; Deliverables &amp; Advisories</h2>
-      <span class="mono muted" style="font-size:11px;">LOCAL ARTIFACT INDEX</span>
-    </div>
-    <div class="footer-grid">
-      <div class="panel">
-        <h4>Output Deliverables</h4>
-        <table><tbody>{artifact_rows}</tbody></table>
-      </div>
-      <div class="panel">
-        <h4>Runtime Advisories</h4>
-        {warning_rows}
-      </div>
-    </div>
+        <div class="org-foot mono">
+          WIERATE SYSTEMS &middot; OPEN SOURCE (MIT)<br/>
+          QUALITY-GATED AI VIDEO DIRECTOR
+        </div>
+      </aside>
 
-    <footer class="signoff mono">
-      <span>WIERATE QUALITY-GATED AI VIDEO DIRECTOR</span>
-      <span>SELF-CONTAINED &middot; ZERO EXTERNAL ASSETS &middot; HTML-ESCAPED</span>
-    </footer>
+      <!-- MAIN CENTER WORKBENCH -->
+      <main class="canvas">
+        <div class="canvas-head">
+          <div>
+            <div class="micro">PRODUCTION SEQUENCE &amp; SHOT AUDIT</div>
+            <h1>{html.escape(report.project_name)}</h1>
+          </div>
+          <div class="prov-line mono">
+            <span>DIRECTOR <strong>{html.escape(report.director_provider)}</strong></span>
+            <span>CLIP <strong>{html.escape(report.clip_provider)}</strong></span>
+            <span>CRITIC <strong>{html.escape(report.critic_provider)}</strong></span>
+          </div>
+        </div>
+
+        <section class="tl-board" aria-label="Multi-track timeline overview">
+          <div class="tl-row">
+            <div class="tl-lbl mono">TIMECODE</div>
+            <div class="tl-lane">{"".join(ruler_ticks)}</div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-lbl mono">V1 VIDEO</div>
+            <div class="tl-lane">{"".join(v1_segs)}</div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-lbl mono">QC GATE</div>
+            <div class="tl-lane">{"".join(qc_segs)}</div>
+          </div>
+          <div class="tl-row">
+            <div class="tl-lbl mono">A1 AUDIO</div>
+            <div class="tl-lane">{"".join(a1_segs)}</div>
+          </div>
+        </section>
+
+        <section class="shot-grid">
+          {"".join(shot_cards)}
+        </section>
+      </main>
+
+      <!-- RIGHT TELEMETRY RAIL -->
+      <aside class="rail-right">
+        <div class="rail-sec">
+          <h4>Quality Gate Summary</h4>
+          <div class="donut-wrap">{_donut_svg(pass_rate, report.flagged_shots > 0)}</div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="micro">VERIFIED</div>
+            <div class="kpi-num mono">{report.passed_shots}/{report.total_shots}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="micro">TAKES</div>
+            <div class="kpi-num mono">{report.total_attempts}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="micro">RUNTIME</div>
+            <div class="kpi-num mono">{report.duration_seconds:.1f}s</div>
+          </div>
+          <div class="kpi-box">
+            <div class="micro">COST</div>
+            <div class="kpi-num mono">${report.total_cost_usd:.4f}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="micro">WALL TIME</div>
+            <div class="kpi-num mono">{report.elapsed_ms:.0f}ms</div>
+          </div>
+          <div class="kpi-box">
+            <div class="micro">FLAGGED</div>
+            <div
+              class="kpi-num mono"
+              style="color:{"#EF4444" if report.flagged_shots else "#FFFFFF"};"
+            >{report.flagged_shots}</div>
+          </div>
+        </div>
+
+        <div class="rail-sec">
+          <h4>Shot QC Scores</h4>
+          {"".join(score_chart_rows)}
+        </div>
+
+        <div class="rail-sec">
+          <h4>Shot Compute Latency</h4>
+          {"".join(latency_chart_rows)}
+        </div>
+
+        <div class="rail-sec">
+          <h4>System Advisories</h4>
+          {advisories_html}
+        </div>
+
+        <div class="sec-note mono">
+          SELF-CONTAINED OFFLINE REPORT<br/>
+          ZERO EXTERNAL CDNS &middot; HTML-ESCAPED<br/>
+          IMPORT FCPXML + MARKERS.EDL IN RESOLVE FREE
+        </div>
+      </aside>
+    </div>
   </div>
 </body>
 </html>
 """
 
 
-def write_report_html(report: RunReport, output_path: Path) -> Path:
-    """Write a standalone monochrome executive HTML QC sheet (`report.html`)."""
+def write_report_html(
+    report: RunReport,
+    output_path: Path,
+    *,
+    brand_bible: BrandBible | None = None,
+) -> Path:
+    """Write a full-viewport 3-pane executive QC workbench (`report.html`)."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(build_report_html(report), encoding="utf-8")
+    output_path.write_text(
+        build_report_html(report, brand_bible=brand_bible),
+        encoding="utf-8",
+    )
     return output_path
