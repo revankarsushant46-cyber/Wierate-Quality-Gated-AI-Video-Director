@@ -55,3 +55,13 @@ class CriticProvider(Protocol):
     ) -> tuple[CriticScore, float]:
         """Return `(score, estimated_cost_usd)`."""
         ...
+
+
+class VoiceoverProvider(Protocol):
+    """Synthesizes optional spoken narration for a single shot."""
+
+    name: str
+
+    def synthesize(self, shot: ShotSpec, output_dir: Path) -> Path | None:
+        """Create an audio file under `output_dir`, or return `None` if skipped."""
+        ...

@@ -93,6 +93,86 @@ def render_preview(
     )
     result = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
-        err = result.stderr.strip()[:400]
+        err = result.stderr.strip()[-400:]
         return None, f"FFmpeg render failed (exit {result.returncode}): {err}"
+    return output_path, None
+
+
+def build_mux_voiceover_command(
+    ffmpeg_bin: str,
+    video_path: Path,
+    audio_tracks: list[tuple[Path, float]],
+    output_path: Path,
+) -> list[str]:
+    """Build a safe argument-list FFmpeg command mixing delayed voiceovers onto a video.
+
+    Each item in `audio_tracks` is `(audio_path, start_offset_seconds)`.
+    Video stream is stream-copied (`-c:v copy`) for near-instant muxing.
+    """
+    if not audio_tracks:
+        raise ValueError("Cannot build mux command with zero audio tracks.")
+
+    cmd: list[str] = [ffmpeg_bin, "-y", "-i", str(video_path)]
+    filter_parts: list[str] = []
+    mix_labels: list[str] = []
+
+    for idx, (audio_path, offset_s) in enumerate(audio_tracks, start=1):
+        cmd.extend(["-i", str(audio_path)])
+        delay_ms = max(0, round(offset_s * 1000))
+        filter_parts.append(f"[{idx}:a]adelay={delay_ms}|{delay_ms}[a{idx}]")
+        mix_labels.append(f"[a{idx}]")
+
+    if len(mix_labels) == 1:
+        filter_complex = filter_parts[0].replace("[a1]", "[outa]")
+    else:
+        filter_complex = (
+            ";".join(filter_parts)
+            + ";"
+            + "".join(mix_labels)
+            + f"amix=inputs={len(mix_labels)}:duration=longest:normalize=0[outa]"
+        )
+
+    cmd.extend(
+        [
+            "-filter_complex",
+            filter_complex,
+            "-map",
+            "0:v",
+            "-map",
+            "[outa]",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
+    )
+    return cmd
+
+
+def mux_voiceovers(
+    video_path: Path,
+    audio_tracks: list[tuple[Path, float]],
+    output_path: Path,
+) -> tuple[Path | None, str | None]:
+    """Overlay timed per-shot narration files onto `video_path` atomically."""
+    if not audio_tracks:
+        return video_path, None
+    ffmpeg_bin = find_ffmpeg()
+    if ffmpeg_bin is None:
+        return None, "FFmpeg is not installed on PATH; skipped voiceover muxing."
+
+    tmp_path = output_path.with_suffix(".mux.mp4")
+    cmd = build_mux_voiceover_command(ffmpeg_bin, video_path, audio_tracks, tmp_path)
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        err = result.stderr.strip()[-400:]
+        return None, f"FFmpeg voiceover mux failed (exit {result.returncode}): {err}"
+
+    tmp_path.replace(output_path)
     return output_path, None

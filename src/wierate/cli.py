@@ -20,11 +20,17 @@ from wierate.providers.base import (
     CriticProvider,
     DirectorProvider,
     ProviderConfigError,
+    VoiceoverProvider,
 )
 from wierate.providers.gemini import GeminiCritic, GeminiDirector
 from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
 from wierate.providers.pexels import PexelsStockClipProvider
 from wierate.providers.phai_worker import PhaiWorkerClipProvider, WorkerRequestError
+from wierate.providers.voiceover import (
+    DEFAULT_EDGE_VOICE,
+    EdgeTTSVoiceoverProvider,
+    edge_tts_status,
+)
 from wierate.qc import find_ffprobe
 
 
@@ -79,6 +85,14 @@ def _resolve_critic(
     raise ProviderConfigError(f"Unknown critic provider: {name!r}")
 
 
+def _resolve_voiceover(name: str, voice: str) -> VoiceoverProvider | None:
+    if name == "none":
+        return None
+    if name == "edge":
+        return EdgeTTSVoiceoverProvider(voice=voice)
+    raise ProviderConfigError(f"Unknown voiceover provider: {name!r}")
+
+
 def _cmd_doctor(settings: Settings) -> int:
     ffmpeg_path = find_ffmpeg()
     ffprobe_path = find_ffprobe()
@@ -86,6 +100,7 @@ def _cmd_doctor(settings: Settings) -> int:
         "python": sys.version.split()[0],
         "ffmpeg": ffmpeg_path or "missing (optional for FCPXML; required for preview.mp4)",
         "ffprobe": ffprobe_path or "missing (optional; enables pre-critic media stream QC)",
+        "edge_tts": edge_tts_status(),
         "gemini_api_key": "configured" if settings.gemini_api_key else "unset (mock mode active)",
         "pexels_api_key": "configured" if settings.pexels_api_key else "unset (optional stock)",
         "phai_worker_url": "configured" if settings.phai_worker_url else "unset (mock mode active)",
@@ -120,6 +135,7 @@ def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
         args.clip, settings, worker_mode=getattr(args, "worker_mode", "sync")
     )
     critic = _resolve_critic(args.critic, settings, simulate_retry=args.simulate_retry)
+    voiceover = _resolve_voiceover(args.voiceover, args.voice)
     budget = BudgetGuardrails(
         max_retries_per_shot=args.max_retries
         if args.max_retries is not None
@@ -139,6 +155,7 @@ def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
         budget=budget,
         render_mp4=not args.no_render,
         resume=args.resume,
+        voiceover_provider=voiceover,
     )
     summary = {
         "status": report.status,
@@ -205,6 +222,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Use async /jobs polling for slow diffusion workers (RFC-003).",
     )
     build_parser_cmd.add_argument("--critic", default="mock", choices=["mock", "gemini"])
+    build_parser_cmd.add_argument("--voiceover", default="none", choices=["none", "edge"])
+    build_parser_cmd.add_argument(
+        "--voice",
+        default=DEFAULT_EDGE_VOICE,
+        help="Edge TTS voice name when using --voiceover edge.",
+    )
     build_parser_cmd.add_argument("--max-retries", type=int, default=None)
     build_parser_cmd.add_argument("--max-cost", type=float, default=None)
     build_parser_cmd.add_argument("--no-render", action="store_true")

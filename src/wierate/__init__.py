@@ -15,7 +15,7 @@ from wierate.models import (
 from wierate.pipeline import run_pipeline
 from wierate.qc import MediaQCPolicy, TechQCResult
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 __all__ = [
     "BrandBible",

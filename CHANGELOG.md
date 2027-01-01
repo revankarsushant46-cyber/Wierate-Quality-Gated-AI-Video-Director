@@ -3,6 +3,18 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2027-01-02
+
+### Added
+- Optional `$0.00` voiceover synthesis (`src/wierate/providers/voiceover.py`): `VoiceoverProvider` protocol, `MockVoiceoverProvider`, and lazy-imported `EdgeTTSVoiceoverProvider` (`pip install -e ".[tts]"`).
+- Safe FFmpeg timed voiceover muxing (`build_mux_voiceover_command` / `mux_voiceovers`) using `adelay` offsets, `amix`, `-c:v copy`, and atomic `.mux.mp4` swap.
+- CLI flags `--voiceover none|edge` and `--voice <name>` on `wierate build`, plus `edge_tts` status in `wierate doctor`.
+- Resume-safe per-shot MP3 synthesis into `runs/<name>/audio/` (for DaVinci Resolve Free) and `voiceover_generated` trace events.
+- Offline unit tests (`tests/test_voiceover.py`).
+
+### Fixed
+- FFmpeg `render_preview` now reports the tail of `stderr` (`[-400:]`) instead of the version banner.
+
 ## [0.6.0] - 2027-01-01
 
 ### Security & Reliability
