@@ -10,7 +10,7 @@ from typing import Any
 
 from wierate.compiler.edl import write_markers_edl
 from wierate.compiler.fcpxml import write_fcpxml
-from wierate.compiler.ffmpeg import render_preview
+from wierate.compiler.ffmpeg import mux_voiceovers, render_preview
 from wierate.compiler.otio import write_otio
 from wierate.compiler.report_html import write_report_html
 from wierate.compiler.srt import write_srt
@@ -24,7 +24,13 @@ from wierate.models import (
     ShotExecution,
 )
 from wierate.planner_review import review_storyboard
-from wierate.providers.base import ClipProvider, CriticProvider, DirectorProvider
+from wierate.providers.base import (
+    ClipProvider,
+    CriticProvider,
+    DirectorProvider,
+    VoiceoverProvider,
+)
+from wierate.providers.voiceover import build_voiceover_metadata
 from wierate.qc import MediaQCPolicy, run_tech_qc
 
 
@@ -84,6 +90,7 @@ def run_pipeline(
     render_mp4: bool = True,
     qc_policy: MediaQCPolicy | None = None,
     resume: bool = False,
+    voiceover_provider: VoiceoverProvider | None = None,
 ) -> RunReport:
     """Execute plan -> self-review -> QC/critique loop (resumable) -> compile all artifacts."""
     guardrails = budget or BudgetGuardrails()
@@ -291,6 +298,35 @@ def run_pipeline(
         elif render_warning:
             warnings.append(render_warning)
             trace.emit("preview_skipped", reason=render_warning)
+
+    if voiceover_provider is not None:
+        audio_dir = output_dir / "audio"
+        audio_tracks: list[tuple[Path, float]] = []
+        cursor = 0.0
+        for ex in executions:
+            expected_mp3 = audio_dir / f"{ex.shot.shot_id}.mp3"
+            if resume and expected_mp3.is_file() and expected_mp3.stat().st_size > 0:
+                audio_path: Path | None = expected_mp3
+            else:
+                audio_path = voiceover_provider.synthesize(ex.shot, audio_dir)
+            trace.emit(
+                "voiceover_generated",
+                shot_id=ex.shot.shot_id,
+                provider=voiceover_provider.name,
+                **build_voiceover_metadata(audio_path),
+            )
+            if audio_path is not None:
+                audio_tracks.append((audio_path, cursor))
+            cursor += ex.shot.duration_seconds
+
+        if audio_tracks:
+            artifacts["audio_dir"] = str(audio_dir)
+            preview_target = Path(artifacts["preview_mp4"]) if "preview_mp4" in artifacts else None
+            if preview_target is not None and preview_target.is_file():
+                muxed, mux_warning = mux_voiceovers(preview_target, audio_tracks, preview_target)
+                if muxed is None and mux_warning:
+                    warnings.append(mux_warning)
+                    trace.emit("voiceover_mux_skipped", reason=mux_warning)
 
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
     report = RunReport(
