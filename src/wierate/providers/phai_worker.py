@@ -10,8 +10,17 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Literal
 
+import wierate
 from wierate.models import BrandBible, ClipAsset, ShotSpec, resolution_for_aspect
 from wierate.providers.base import ProviderConfigError
+from wierate.resilience import (
+    DownloadLimitError,
+    UnsafeRedirectError,
+    build_safe_opener,
+    compute_dynamic_download_cap,
+    ensure_within_directory,
+    stream_download_to_file,
+)
 
 WorkerMode = Literal["sync", "async"]
 
@@ -51,9 +60,10 @@ class PhaiWorkerClipProvider:
         self._mode: WorkerMode = mode
         self._poll_interval = poll_interval_seconds
         self._max_wait = max_wait_seconds
+        self._opener = build_safe_opener()
 
     def _headers(self, *, content_type: str | None = None) -> dict[str, str]:
-        headers: dict[str, str] = {"User-Agent": "wierate/0.3.0"}
+        headers: dict[str, str] = {"User-Agent": f"wierate/{wierate.__version__}"}
         if content_type:
             headers["Content-Type"] = content_type
         if self._token:
@@ -76,7 +86,7 @@ class PhaiWorkerClipProvider:
             method=method,
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout or min(self._timeout, 30.0)) as resp:
+            with self._opener.open(req, timeout=timeout or min(self._timeout, 30.0)) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             try:
@@ -84,7 +94,7 @@ class PhaiWorkerClipProvider:
             finally:
                 exc.close()
             raise WorkerRequestError(f"Worker {method} {path} failed ({exc.code}): {body}") from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except (urllib.error.URLError, TimeoutError, UnsafeRedirectError) as exc:
             raise WorkerRequestError(f"Could not reach worker {method} {path}: {exc}") from exc
         if not isinstance(data, dict):
             raise WorkerRequestError(f"Worker {method} {path} returned non-object JSON payload.")
@@ -97,8 +107,17 @@ class PhaiWorkerClipProvider:
         shot: ShotSpec,
         output_dir: Path,
         attempt: int,
+        fps: int,
+        aspect_ratio: str,
         payload: dict[str, Any] | None = None,
     ) -> ClipAsset:
+        width, height = resolution_for_aspect(aspect_ratio)  # type: ignore[arg-type]
+        clip_path = ensure_within_directory(
+            output_dir, output_dir / f"{shot.shot_id}_attempt_{attempt}.mp4"
+        )
+        max_bytes = compute_dynamic_download_cap(
+            shot.duration_seconds, width, height, fps, dest_dir=output_dir
+        )
         body_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
         req = urllib.request.Request(
             url=f"{self._worker_url}{path}",
@@ -107,11 +126,11 @@ class PhaiWorkerClipProvider:
             method=method,
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
-                video_bytes = resp.read()
+            with self._opener.open(req, timeout=self._timeout) as resp:
                 backend = resp.headers.get("X-Wierate-Backend", self.name)
                 has_audio = resp.headers.get("X-Wierate-Has-Audio", "false").lower() == "true"
                 raw_cost = resp.headers.get("X-Wierate-Cost-Usd", "0.0")
+                stream_download_to_file(resp, clip_path, max_bytes=max_bytes)
         except urllib.error.HTTPError as exc:
             try:
                 body = exc.read().decode("utf-8", errors="replace")[:400]
@@ -120,23 +139,20 @@ class PhaiWorkerClipProvider:
             raise WorkerRequestError(
                 f"Worker {path} failed for {shot.shot_id} ({exc.code}): {body}"
             ) from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            DownloadLimitError,
+            UnsafeRedirectError,
+        ) as exc:
             raise WorkerRequestError(
-                f"Could not reach worker {path} for {shot.shot_id}: {exc}"
+                f"Worker download failed for {shot.shot_id} ({path}): {exc}"
             ) from exc
-
-        if not video_bytes:
-            raise WorkerRequestError(f"Worker returned empty body for {shot.shot_id}.")
 
         try:
             cost_usd = max(0.0, float(raw_cost))
         except ValueError:
             cost_usd = 0.0
-
-        clip_path = output_dir / f"{shot.shot_id}_attempt_{attempt}.mp4"
-        tmp_path = clip_path.with_suffix(".mp4.tmp")
-        tmp_path.write_bytes(video_bytes)
-        tmp_path.replace(clip_path)
 
         return ClipAsset(
             shot_id=shot.shot_id,
@@ -211,7 +227,9 @@ class PhaiWorkerClipProvider:
                 )
             time.sleep(self._poll_interval)
 
-        return self._download_mp4("GET", f"/jobs/{job_id}/result", shot, output_dir, attempt)
+        return self._download_mp4(
+            "GET", f"/jobs/{job_id}/result", shot, output_dir, attempt, fps, aspect_ratio
+        )
 
     def generate(
         self,
@@ -226,4 +244,6 @@ class PhaiWorkerClipProvider:
             return self.generate_async(shot, brand, output_dir, attempt, fps, aspect_ratio)
         output_dir.mkdir(parents=True, exist_ok=True)
         payload = self._build_payload(shot, brand, attempt, fps, aspect_ratio)
-        return self._download_mp4("POST", "/generate", shot, output_dir, attempt, payload=payload)
+        return self._download_mp4(
+            "POST", "/generate", shot, output_dir, attempt, fps, aspect_ratio, payload=payload
+        )

@@ -7,11 +7,14 @@ import json
 import sys
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from wierate.compiler.ffmpeg import find_ffmpeg
 from wierate.config import BudgetGuardrails, Settings
 from wierate.evals import load_golden_briefs, run_eval_suite
 from wierate.models import ProjectBrief
 from wierate.pipeline import run_pipeline
+from wierate.planner_review import review_storyboard
 from wierate.providers.base import (
     ClipProvider,
     CriticProvider,
@@ -26,8 +29,16 @@ from wierate.qc import find_ffprobe
 
 
 def _load_brief(path: Path) -> ProjectBrief:
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    return ProjectBrief.model_validate(raw)
+    if not path.is_file():
+        raise ProviderConfigError(f"Brief file not found: {path}")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ProviderConfigError(f"Invalid JSON in brief {path}: {exc}") from exc
+    try:
+        return ProjectBrief.model_validate(raw)
+    except ValidationError as exc:
+        raise ProviderConfigError(f"Brief validation failed ({path}):\n{exc}") from exc
 
 
 def _resolve_director(name: str, settings: Settings) -> DirectorProvider:
@@ -88,11 +99,15 @@ def _cmd_plan(args: argparse.Namespace, settings: Settings) -> int:
     brief = _load_brief(Path(args.brief))
     director = _resolve_director(args.director, settings)
     storyboard, cost = director.plan(brief)
+    plan_review = review_storyboard(storyboard, brief)
     if args.out:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(storyboard.model_dump_json(indent=2), encoding="utf-8")
-        print(f"Wrote storyboard ({len(storyboard.shots)} shots, ${cost:.4f}) -> {out_path}")
+        print(
+            f"Wrote storyboard ({len(storyboard.shots)} shots, ${cost:.4f}, "
+            f"review={'PASS' if plan_review.passed else 'WARN'}) -> {out_path}"
+        )
     else:
         print(storyboard.model_dump_json(indent=2))
     return 0
@@ -123,6 +138,7 @@ def _cmd_build(args: argparse.Namespace, settings: Settings) -> int:
         critic=critic,
         budget=budget,
         render_mp4=not args.no_render,
+        resume=args.resume,
     )
     summary = {
         "status": report.status,
@@ -192,6 +208,11 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser_cmd.add_argument("--max-retries", type=int, default=None)
     build_parser_cmd.add_argument("--max-cost", type=float, default=None)
     build_parser_cmd.add_argument("--no-render", action="store_true")
+    build_parser_cmd.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip already-passed shots cached in shot_cache.json (crash-safe resume).",
+    )
     build_parser_cmd.add_argument(
         "--simulate-retry",
         action="store_true",

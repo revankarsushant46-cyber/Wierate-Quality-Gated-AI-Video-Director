@@ -13,6 +13,7 @@ from typing import Any
 from wierate.compiler.frames import sample_keyframes
 from wierate.models import BrandBible, ClipAsset, CriticScore, ProjectBrief, ShotSpec, Storyboard
 from wierate.providers.base import ProviderConfigError
+from wierate.resilience import RateLimitPacer, call_with_backoff
 
 # Approximate USD per 1M tokens (input, output) for transparent run-cost estimation.
 # Override or update as provider pricing changes.
@@ -33,6 +34,16 @@ def estimate_gemini_cost(model: str, usage_metadata: Any) -> float:
     in_rate, out_rate = MODEL_PRICING_PER_1M.get(model, DEFAULT_PRICING_PER_1M)
     cost = (prompt_tokens * in_rate + output_tokens * out_rate) / 1_000_000.0
     return round(cost, 6)
+
+
+def _parse_model_json(response: Any, label: str) -> Any:
+    raw = getattr(response, "text", None)
+    if not isinstance(raw, str) or not raw.strip():
+        raise ProviderConfigError(f"Gemini {label} returned an empty response body.")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ProviderConfigError(f"Gemini {label} returned invalid JSON: {exc}") from exc
 
 
 def _load_gemini_client(api_key: str | None) -> Any:
@@ -69,9 +80,11 @@ class GeminiDirector:
         model: str = "gemini-2.5-flash",
         *,
         client: Any | None = None,
+        rpm: float = 0.0,
     ) -> None:
         self._client = client if client is not None else _load_gemini_client(api_key)
         self._model = model
+        self._pacer = RateLimitPacer(rpm=rpm)
 
     def plan(self, brief: ProjectBrief) -> tuple[Storyboard, float]:
         prompt = (
@@ -89,15 +102,18 @@ class GeminiDirector:
             "5. Sum of `duration_seconds` must closely match `target_duration_seconds`.\n\n"
             f"Brief JSON:\n{brief.model_dump_json(indent=2)}"
         )
-        response = self._client.models.generate_content(
-            model=self._model,
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_schema": Storyboard,
-            },
+        response = call_with_backoff(
+            lambda: self._client.models.generate_content(
+                model=self._model,
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": Storyboard,
+                },
+            ),
+            pacer=self._pacer,
         )
-        storyboard = Storyboard.model_validate(json.loads(response.text))
+        storyboard = Storyboard.model_validate(_parse_model_json(response, "Director"))
         cost_usd = estimate_gemini_cost(self._model, getattr(response, "usage_metadata", None))
         return storyboard, cost_usd
 
@@ -114,10 +130,12 @@ class GeminiCritic:
         *,
         client: Any | None = None,
         num_frames: int = 3,
+        rpm: float = 0.0,
     ) -> None:
         self._client = client if client is not None else _load_gemini_client(api_key)
         self._model = model
         self._num_frames = num_frames
+        self._pacer = RateLimitPacer(rpm=rpm)
 
     def evaluate(
         self,
@@ -163,14 +181,17 @@ class GeminiCritic:
             f"\nBrandBible:\n{brand.model_dump_json(indent=2)}"
         )
         contents: list[Any] = [prompt, *_build_image_parts(frame_bytes)]
-        response = self._client.models.generate_content(
-            model=self._model,
-            contents=contents,
-            config={
-                "response_mime_type": "application/json",
-                "response_schema": CriticScore,
-            },
+        response = call_with_backoff(
+            lambda: self._client.models.generate_content(
+                model=self._model,
+                contents=contents,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_schema": CriticScore,
+                },
+            ),
+            pacer=self._pacer,
         )
-        score = CriticScore.model_validate(json.loads(response.text))
+        score = CriticScore.model_validate(_parse_model_json(response, "Critic"))
         cost_usd = estimate_gemini_cost(self._model, getattr(response, "usage_metadata", None))
         return score, cost_usd

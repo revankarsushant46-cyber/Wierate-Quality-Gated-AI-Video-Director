@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+SHOT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
 
 AspectRatio = Literal["16:9", "9:16", "1:1"]
 RunStatus = Literal["completed", "partial", "budget_exceeded"]
@@ -58,7 +59,7 @@ class ProjectBrief(BaseModel):
 class ShotSpec(BaseModel):
     """Atomic shot node inside the continuity storyboard graph."""
 
-    shot_id: str = Field(min_length=1)
+    shot_id: str = Field(min_length=1, max_length=48)
     order: int = Field(ge=0)
     title: str = Field(min_length=1)
     duration_seconds: float = Field(gt=0.0, le=30.0)
@@ -73,6 +74,15 @@ class ShotSpec(BaseModel):
     continuity_anchor: str = Field(default="")
     visual_anchor_ref: str = Field(default="")
     depends_on: list[str] = Field(default_factory=list)
+
+    @field_validator("shot_id")
+    @classmethod
+    def validate_safe_shot_id(cls, value: str) -> str:
+        if not SHOT_ID_RE.match(value):
+            raise ValueError(
+                f"Invalid shot_id {value!r}: only letters, digits, '_' and '-' are allowed (1-48)."
+            )
+        return value
 
 
 class Storyboard(BaseModel):

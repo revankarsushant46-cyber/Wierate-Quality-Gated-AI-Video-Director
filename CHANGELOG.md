@@ -3,6 +3,25 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2027-01-01
+
+### Security & Reliability
+- Added `src/wierate/resilience.py` with:
+  - **Dynamic per-clip download cap** (`compute_dynamic_download_cap`) scaled by duration, resolution, and frame rate, clamped by an outer `512 MiB` ceiling and free disk space reserve.
+  - **Adaptive AIMD chunk streaming** (`stream_download_to_file`): starts at `64 KiB`, doubles up to `4 MiB` on fast links, halves on slow links, atomic `.tmp` swap, cleanup on error.
+  - **Safe redirect handler** (`SafeRedirectHandler`): blocks non-`http(s)` redirects and strips `Authorization` headers across origins.
+  - **Free-tier rate-limit pacer & exponential backoff** (`RateLimitPacer`, `call_with_backoff`) for `429`/`RESOURCE_EXHAUSTED`.
+  - **Path containment guard** (`ensure_within_directory`).
+- Strict `shot_id` regex (`^[a-zA-Z0-9_-]{1,48}$`) in `ShotSpec` blocking path traversal.
+- Safe LLM JSON parser (`_parse_model_json`) in `GeminiDirector`/`GeminiCritic`.
+- Clean CLI handling for missing brief files, invalid JSON, and Pydantic `ValidationError` (exit code `2`).
+- Single-source `User-Agent` header using `wierate.__version__`.
+
+### Added
+- Pre-generation Storyboard self-review gate (`src/wierate/planner_review.py`).
+- Crash-safe shot checkpointing (`shot_cache.json`) and `--resume` CLI flag.
+- Comprehensive security & resilience tests (`tests/test_resilience.py`).
+
 ## [0.5.0] - 2027-01-01
 
 ### Changed
