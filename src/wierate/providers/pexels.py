@@ -13,9 +13,18 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from wierate.models import BrandBible, ClipAsset, ShotSpec
+import wierate
+from wierate.models import BrandBible, ClipAsset, ShotSpec, resolution_for_aspect
 from wierate.providers.base import ProviderConfigError
 from wierate.providers.phai_worker import WorkerRequestError
+from wierate.resilience import (
+    DownloadLimitError,
+    UnsafeRedirectError,
+    build_safe_opener,
+    compute_dynamic_download_cap,
+    ensure_within_directory,
+    stream_download_to_file,
+)
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/videos/search"
 
@@ -64,6 +73,7 @@ class PexelsStockClipProvider:
             )
         self._api_key = api_key
         self._timeout = timeout_seconds
+        self._opener = build_safe_opener()
 
     def _search(self, query: str, aspect_ratio: str, per_page: int = 5) -> dict[str, Any]:
         params = urllib.parse.urlencode(
@@ -75,11 +85,14 @@ class PexelsStockClipProvider:
         )
         req = urllib.request.Request(
             url=f"{PEXELS_SEARCH_URL}?{params}",
-            headers={"Authorization": self._api_key, "User-Agent": "wierate/0.4.0"},
+            headers={
+                "Authorization": self._api_key,
+                "User-Agent": f"wierate/{wierate.__version__}",
+            },
             method="GET",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+            with self._opener.open(req, timeout=self._timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             try:
@@ -87,27 +100,29 @@ class PexelsStockClipProvider:
             finally:
                 exc.close()
             raise WorkerRequestError(f"Pexels search failed ({exc.code}): {body}") from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except (urllib.error.URLError, TimeoutError, UnsafeRedirectError) as exc:
             raise WorkerRequestError(f"Could not reach Pexels API: {exc}") from exc
         if not isinstance(data, dict):
             raise WorkerRequestError("Pexels API returned non-object JSON payload.")
         return data
 
-    def _download(self, url: str, dest: Path) -> None:
-        req = urllib.request.Request(url=url, headers={"User-Agent": "wierate/0.4.0"})
+    def _download(self, url: str, dest: Path, *, max_bytes: int) -> None:
+        req = urllib.request.Request(
+            url=url, headers={"User-Agent": f"wierate/{wierate.__version__}"}
+        )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
-                payload = resp.read()
+            with self._opener.open(req, timeout=self._timeout) as resp:
+                stream_download_to_file(resp, dest, max_bytes=max_bytes)
         except urllib.error.HTTPError as exc:
             exc.close()
             raise WorkerRequestError(f"Pexels download failed ({exc.code}).") from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            DownloadLimitError,
+            UnsafeRedirectError,
+        ) as exc:
             raise WorkerRequestError(f"Could not download Pexels clip: {exc}") from exc
-        if not payload:
-            raise WorkerRequestError("Downloaded empty clip body from Pexels.")
-        tmp = dest.with_suffix(".mp4.tmp")
-        tmp.write_bytes(payload)
-        tmp.replace(dest)
 
     def generate(
         self,
@@ -131,8 +146,14 @@ class PexelsStockClipProvider:
         if not download_url:
             raise WorkerRequestError(f"No MP4 download URL available for shot {shot.shot_id}.")
 
-        clip_path = output_dir / f"{shot.shot_id}_attempt_{attempt}.mp4"
-        self._download(download_url, clip_path)
+        width, height = resolution_for_aspect(aspect_ratio)  # type: ignore[arg-type]
+        clip_path = ensure_within_directory(
+            output_dir, output_dir / f"{shot.shot_id}_attempt_{attempt}.mp4"
+        )
+        max_bytes = compute_dynamic_download_cap(
+            shot.duration_seconds, width, height, fps, dest_dir=output_dir
+        )
+        self._download(download_url, clip_path, max_bytes=max_bytes)
         return ClipAsset(
             shot_id=shot.shot_id,
             attempt=attempt,

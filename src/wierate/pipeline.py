@@ -23,6 +23,7 @@ from wierate.models import (
     ShotAttempt,
     ShotExecution,
 )
+from wierate.planner_review import review_storyboard
 from wierate.providers.base import ClipProvider, CriticProvider, DirectorProvider
 from wierate.qc import MediaQCPolicy, run_tech_qc
 
@@ -30,10 +31,11 @@ from wierate.qc import MediaQCPolicy, run_tech_qc
 class _TraceWriter:
     """Append-only structured JSONL logger for every pipeline event."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, append: bool = False) -> None:
         self._path = path
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text("", encoding="utf-8")
+        if not append or not self._path.exists():
+            self._path.write_text("", encoding="utf-8")
 
     def emit(self, event: str, **fields: Any) -> None:
         payload = {
@@ -45,6 +47,33 @@ class _TraceWriter:
             fh.write(json.dumps(payload) + "\n")
 
 
+def _load_shot_cache(cache_path: Path) -> dict[str, ShotExecution]:
+    if not cache_path.is_file():
+        return {}
+    try:
+        raw = json.loads(cache_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    loaded: dict[str, ShotExecution] = {}
+    for shot_id, item in raw.items():
+        try:
+            ex = ShotExecution.model_validate(item)
+        except Exception:
+            continue
+        if ex.passed_qc and Path(ex.selected.asset.file_path).is_file():
+            loaded[shot_id] = ex
+    return loaded
+
+
+def _save_shot_cache(cache_path: Path, cache: dict[str, ShotExecution]) -> None:
+    tmp_path = cache_path.with_suffix(".json.tmp")
+    payload = {sid: ex.model_dump() for sid, ex in cache.items()}
+    tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    tmp_path.replace(cache_path)
+
+
 def run_pipeline(
     brief: ProjectBrief,
     output_dir: Path,
@@ -54,8 +83,9 @@ def run_pipeline(
     budget: BudgetGuardrails | None = None,
     render_mp4: bool = True,
     qc_policy: MediaQCPolicy | None = None,
+    resume: bool = False,
 ) -> RunReport:
-    """Execute plan -> generate/QC/critique loop -> FCPXML + OTIO + optional FFmpeg compile."""
+    """Execute plan -> self-review -> QC/critique loop (resumable) -> compile all artifacts."""
     guardrails = budget or BudgetGuardrails()
     started = time.perf_counter()
 
@@ -63,6 +93,7 @@ def run_pipeline(
     clips_dir = output_dir / "clips"
     trace_path = output_dir / "trace.jsonl"
     storyboard_path = output_dir / "storyboard.json"
+    cache_path = output_dir / "shot_cache.json"
     fcpxml_path = output_dir / "timeline.fcpxml"
     otio_path = output_dir / "timeline.otio"
     markers_edl_path = output_dir / "markers.edl"
@@ -70,8 +101,13 @@ def run_pipeline(
     html_report_path = output_dir / "report.html"
     report_path = output_dir / "run_report.json"
 
-    trace = _TraceWriter(trace_path)
-    trace.emit("pipeline_started", project_name=brief.project_name, budget=guardrails.model_dump())
+    trace = _TraceWriter(trace_path, append=resume)
+    trace.emit(
+        "pipeline_started",
+        project_name=brief.project_name,
+        resume=resume,
+        budget=guardrails.model_dump(),
+    )
 
     storyboard, director_cost = director.plan(brief)
     storyboard_path.write_text(storyboard.model_dump_json(indent=2), encoding="utf-8")
@@ -82,12 +118,29 @@ def run_pipeline(
         cost_usd=director_cost,
     )
 
-    total_cost = director_cost
     warnings: list[str] = []
+    plan_review = review_storyboard(storyboard, brief)
+    trace.emit(
+        "storyboard_reviewed",
+        passed=plan_review.passed,
+        checks=plan_review.checks,
+        warnings=plan_review.warnings,
+    )
+    warnings.extend(f"plan_review: {msg}" for msg in plan_review.warnings)
+
+    shot_cache = _load_shot_cache(cache_path) if resume else {}
+    total_cost = director_cost
     executions: list[ShotExecution] = []
     status: RunStatus = "completed"
 
     for shot in storyboard.shots:
+        cached = shot_cache.get(shot.shot_id)
+        if cached is not None:
+            executions.append(cached)
+            total_cost += cached.total_cost_usd
+            trace.emit("shot_resumed_from_cache", shot_id=shot.shot_id)
+            continue
+
         active_shot = shot.model_copy(deep=True)
         attempts: list[ShotAttempt] = []
         passed = False
@@ -197,16 +250,18 @@ def run_pipeline(
             )
             warnings.append(f"{shot.shot_id}: {review_note}")
 
-        executions.append(
-            ShotExecution(
-                shot=shot,
-                attempts=attempts,
-                selected_attempt=best.attempt,
-                passed_qc=passed,
-                flagged_for_review=flagged,
-                review_note=review_note,
-            )
+        execution = ShotExecution(
+            shot=shot,
+            attempts=attempts,
+            selected_attempt=best.attempt,
+            passed_qc=passed,
+            flagged_for_review=flagged,
+            review_note=review_note,
         )
+        executions.append(execution)
+        if passed:
+            shot_cache[shot.shot_id] = execution
+            _save_shot_cache(cache_path, shot_cache)
 
     write_fcpxml(storyboard, executions, fcpxml_path)
     write_otio(storyboard, executions, otio_path)
