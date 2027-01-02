@@ -9,7 +9,7 @@ from pathlib import Path
 
 from wierate.config import BudgetGuardrails
 from wierate.models import ProjectBrief
-from wierate.pipeline import run_pipeline
+from wierate.pipeline import _load_shot_cache, run_pipeline
 from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
 
 
@@ -101,3 +101,28 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(report.status, "budget_exceeded")
             self.assertEqual(len(report.executions[0].attempts), 1)
             self.assertTrue(any("Budget cap" in w for w in report.warnings))
+
+    def test_shot_cache_rejects_paths_outside_output_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out_dir = root / "run"
+            out_dir.mkdir()
+            outside_clip = root / "outside.mp4"
+            outside_clip.write_bytes(b"fake")
+
+            report = run_pipeline(
+                brief=_sample_brief(),
+                output_dir=out_dir,
+                director=MockDirector(),
+                clip_provider=MockClipProvider(),
+                critic=MockCritic(),
+                budget=BudgetGuardrails(max_retries_per_shot=1, max_total_cost_usd=1.0),
+                render_mp4=False,
+            )
+            tampered = report.executions[0].model_dump()
+            tampered["attempts"][0]["asset"]["file_path"] = str(outside_clip)
+            cache_path = out_dir / "shot_cache.json"
+            cache_path.write_text(json.dumps({"shot_01": tampered}), encoding="utf-8")
+
+            loaded = _load_shot_cache(cache_path, out_dir)
+            self.assertNotIn("shot_01", loaded)

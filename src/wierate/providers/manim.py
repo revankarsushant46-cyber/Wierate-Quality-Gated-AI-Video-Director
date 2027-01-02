@@ -10,6 +10,8 @@ from wierate.models import BrandBible, ClipAsset, ShotSpec, resolution_for_aspec
 from wierate.providers.base import ProviderConfigError
 from wierate.resilience import ensure_within_directory
 
+DEFAULT_MANIM_TIMEOUT_SECONDS = 300.0
+
 
 def find_manim() -> str | None:
     """Locate the `manim` CLI binary on PATH."""
@@ -131,8 +133,13 @@ class ManimClipProvider:
 
     name = "manim"
 
-    def __init__(self, cost_per_clip_usd: float = 0.0) -> None:
+    def __init__(
+        self,
+        cost_per_clip_usd: float = 0.0,
+        timeout_seconds: float = DEFAULT_MANIM_TIMEOUT_SECONDS,
+    ) -> None:
         self._cost_per_clip_usd = cost_per_clip_usd
+        self._timeout_seconds = timeout_seconds
 
     def generate(
         self,
@@ -172,7 +179,18 @@ class ManimClipProvider:
             fps=fps,
             aspect_ratio=aspect_ratio,
         )
-        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=self._timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"Manim render timed out after {self._timeout_seconds:.0f}s for {shot.shot_id}."
+            ) from exc
         if result.returncode != 0:
             err = result.stderr.strip()[-400:]
             raise RuntimeError(

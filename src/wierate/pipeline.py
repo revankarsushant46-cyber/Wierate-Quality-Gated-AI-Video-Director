@@ -32,6 +32,7 @@ from wierate.providers.base import (
 )
 from wierate.providers.voiceover import build_voiceover_metadata
 from wierate.qc import MediaQCPolicy, run_tech_qc
+from wierate.resilience import ensure_within_directory
 
 
 class _TraceWriter:
@@ -53,7 +54,7 @@ class _TraceWriter:
             fh.write(json.dumps(payload) + "\n")
 
 
-def _load_shot_cache(cache_path: Path) -> dict[str, ShotExecution]:
+def _load_shot_cache(cache_path: Path, output_dir: Path) -> dict[str, ShotExecution]:
     if not cache_path.is_file():
         return {}
     try:
@@ -66,9 +67,10 @@ def _load_shot_cache(cache_path: Path) -> dict[str, ShotExecution]:
     for shot_id, item in raw.items():
         try:
             ex = ShotExecution.model_validate(item)
+            asset_path = ensure_within_directory(output_dir, Path(ex.selected.asset.file_path))
         except Exception:
             continue
-        if ex.passed_qc and Path(ex.selected.asset.file_path).is_file():
+        if ex.passed_qc and asset_path.is_file():
             loaded[shot_id] = ex
     return loaded
 
@@ -135,7 +137,7 @@ def run_pipeline(
     )
     warnings.extend(f"plan_review: {msg}" for msg in plan_review.warnings)
 
-    shot_cache = _load_shot_cache(cache_path) if resume else {}
+    shot_cache = _load_shot_cache(cache_path, output_dir) if resume else {}
     total_cost = director_cost
     executions: list[ShotExecution] = []
     status: RunStatus = "completed"

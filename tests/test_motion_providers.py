@@ -92,7 +92,25 @@ def test_build_ffmpeg_motion_command_with_and_without_fonts(tmp_path: Path) -> N
     graph = cmd_with_font[fc_idx + 1]
     assert "overlay=" in graph
     assert "drawtext=" in graph
+    assert "[card_final]" in graph
+    assert "sin(t" not in graph
     assert "0xFACC15" in " ".join(cmd_with_font)
+
+    text_file = tmp_path / "title_0.txt"
+    text_file.write_text("Bracket [test]: 100%", encoding="utf-8")
+    cmd_textfile = build_ffmpeg_motion_command(
+        "ffmpeg",
+        shot,
+        brand,
+        out,
+        fps=30,
+        aspect_ratio="16:9",
+        bold_font="C:/Windows/Fonts/segoeuib.ttf",
+        text_files={"title_0": text_file},
+    )
+    graph_tf = cmd_textfile[cmd_textfile.index("-filter_complex") + 1]
+    assert "textfile=" in graph_tf
+    assert "reload=0" in graph_tf
 
     cmd_no_font = build_ffmpeg_motion_command(
         "ffmpeg",
@@ -155,8 +173,19 @@ def test_remotion_props_command_and_guards(monkeypatch: pytest.MonkeyPatch, tmp_
     assert props["brand"]["accentColor"] == "#FACC15"
 
     cmd = build_remotion_command("npx", "WierateShot", tmp_path / "p.json", tmp_path / "o.mp4")
-    assert cmd[:4] == ["npx", "--yes", "remotion", "render"]
+    assert cmd[:4] == ["npx", "--no-install", "remotion", "render"]
+    assert "--yes" not in cmd
     assert f"--props={tmp_path / 'p.json'}" in cmd
+
+    local_cmd = build_remotion_command(
+        str(tmp_path / "node_modules/.bin/remotion"),
+        "WierateShot",
+        tmp_path / "p.json",
+        tmp_path / "o.mp4",
+        is_local_bin=True,
+    )
+    assert local_cmd[1] == "render"
+    assert "--no-install" not in local_cmd
 
     monkeypatch.setattr("wierate.providers.remotion.find_npx", lambda: "npx")
     monkeypatch.delenv("WIERATE_REMOTION_DIR", raising=False)

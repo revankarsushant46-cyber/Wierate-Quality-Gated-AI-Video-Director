@@ -3,6 +3,21 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2027-01-02
+
+### Changed
+- Polished `FFmpegMotionClipProvider` (`src/wierate/providers/ffmpeg_motion.py`):
+  - Removed the floating `sin(t*1.6)` translucent rectangle on the right.
+  - Composited the rising left accent rail, wiping horizontal divider hairline, and top-right corner bracket *inside* the `card_w × card_h` surface (`[card_final]`) so no element protrudes past card bounds during entry animations.
+  - Switched `drawtext` layers to cleaned-up UTF-8 temp files via `textfile=` (`reload=0`), eliminating filtergraph escaping bugs on brackets, quotes, punctuation, and Unicode.
+
+### Security & Reliability
+- Hardened `RemotionClipProvider` (`src/wierate/providers/remotion.py`): removed `npx --yes` auto-download risk in favor of local `node_modules/.bin/remotion` (or `npx --no-install remotion`).
+- Added explicit subprocess timeouts across local renderers (`ffmpeg_motion`: 120s, `ffmpeg` preview/mux: 180s, `manim`: 300s, `remotion`: 300s) with temp-file cleanup on timeout.
+- Hardened `_load_shot_cache` (`src/wierate/pipeline.py`) with `ensure_within_directory(output_dir, ...)` so tampered `shot_cache.json` files cannot load clips outside the run directory.
+- Documented data boundary: `--voiceover edge` transmits narration text to Microsoft's online Edge TTS endpoint (`$0.00`); omit `--voiceover edge` for strictly offline runs.
+- Added regression tests in `tests/test_motion_providers.py` and `tests/test_pipeline.py`.
+
 ## [0.8.0] - 2027-01-02
 
 ### Added

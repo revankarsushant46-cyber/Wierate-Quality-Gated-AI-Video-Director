@@ -8,6 +8,8 @@ from pathlib import Path
 
 from wierate.models import AspectRatio, resolution_for_aspect
 
+DEFAULT_FFMPEG_TIMEOUT_SECONDS = 180.0
+
 
 def find_ffmpeg() -> str | None:
     """Locate the `ffmpeg` binary on PATH."""
@@ -91,7 +93,19 @@ def render_preview(
     cmd = build_concat_command(
         ffmpeg_bin, clip_paths, output_path, fps=fps, aspect_ratio=aspect_ratio
     )
-    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=DEFAULT_FFMPEG_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return None, (
+            f"FFmpeg render timed out after {DEFAULT_FFMPEG_TIMEOUT_SECONDS:.0f}s; "
+            "skipped preview.mp4."
+        )
     if result.returncode != 0:
         err = result.stderr.strip()[-400:]
         return None, f"FFmpeg render failed (exit {result.returncode}): {err}"
@@ -167,7 +181,18 @@ def mux_voiceovers(
 
     tmp_path = output_path.with_suffix(".mux.mp4")
     cmd = build_mux_voiceover_command(ffmpeg_bin, video_path, audio_tracks, tmp_path)
-    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=DEFAULT_FFMPEG_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        return None, f"FFmpeg voiceover mux timed out after {DEFAULT_FFMPEG_TIMEOUT_SECONDS:.0f}s."
     if result.returncode != 0:
         if tmp_path.exists():
             tmp_path.unlink()
