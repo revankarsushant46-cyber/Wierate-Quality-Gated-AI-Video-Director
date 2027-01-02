@@ -3,6 +3,16 @@
 All notable changes to `wierate` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2027-01-02
+
+### Added
+- Pluggable motion-engine clip providers implementing `ClipProvider`:
+  - `src/wierate/providers/ffmpeg_motion.py` (`--clip ffmpeg_motion`): zero-extra-install animated motion graphics using FFmpeg `overlay` expressions (sliding card, ambient geometric block, top sweep bar, vertical accent rail, progress bar) plus escaped cross-platform `drawtext` reveals with font-free fallback.
+  - `src/wierate/providers/manim.py` (`--clip manim`): generates injection-safe (`repr`-escaped) `WierateShotScene` Python scripts and invokes `manim render` safely (`shell=False`), raising `ProviderConfigError` with install hint if missing.
+  - `src/wierate/providers/remotion.py` (`--clip remotion`): serializes typed `ShotSpec` + `BrandBible` props JSON and invokes `npx remotion render` against `WIERATE_REMOTION_DIR` (`shell=False`).
+- Added `manim`, `node`, and `npx` checks to `wierate doctor`, and expanded `--clip` choices on `build` and `eval`.
+- Offline unit tests (`tests/test_motion_providers.py`).
+
 ## [0.7.0] - 2027-01-02
 
 ### Added

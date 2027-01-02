@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wierate"
-version = "0.7.0"
+version = "0.8.0"
 description = "Wierate — Quality-gated AI video director with closed-loop critic retries, FFmpeg previews, and DaVinci Resolve Free FCPXML export."
 readme = "README.md"
 license = "MIT"

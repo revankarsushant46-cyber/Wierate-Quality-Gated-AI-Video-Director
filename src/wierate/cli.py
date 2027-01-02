@@ -22,10 +22,13 @@ from wierate.providers.base import (
     ProviderConfigError,
     VoiceoverProvider,
 )
+from wierate.providers.ffmpeg_motion import FFmpegMotionClipProvider
 from wierate.providers.gemini import GeminiCritic, GeminiDirector
+from wierate.providers.manim import ManimClipProvider, find_manim
 from wierate.providers.mock import MockClipProvider, MockCritic, MockDirector
 from wierate.providers.pexels import PexelsStockClipProvider
 from wierate.providers.phai_worker import PhaiWorkerClipProvider, WorkerRequestError
+from wierate.providers.remotion import RemotionClipProvider, find_node, find_npx
 from wierate.providers.voiceover import (
     DEFAULT_EDGE_VOICE,
     EdgeTTSVoiceoverProvider,
@@ -60,6 +63,12 @@ def _resolve_clip_provider(
 ) -> ClipProvider:
     if name == "mock":
         return MockClipProvider()
+    if name == "ffmpeg_motion":
+        return FFmpegMotionClipProvider()
+    if name == "manim":
+        return ManimClipProvider()
+    if name == "remotion":
+        return RemotionClipProvider()
     if name == "stock":
         return PexelsStockClipProvider(api_key=settings.pexels_api_key)
     if name == "phai_worker":
@@ -96,10 +105,16 @@ def _resolve_voiceover(name: str, voice: str) -> VoiceoverProvider | None:
 def _cmd_doctor(settings: Settings) -> int:
     ffmpeg_path = find_ffmpeg()
     ffprobe_path = find_ffprobe()
+    manim_path = find_manim()
+    node_path = find_node()
+    npx_path = find_npx()
     checks = {
         "python": sys.version.split()[0],
         "ffmpeg": ffmpeg_path or "missing (optional for FCPXML; required for preview.mp4)",
         "ffprobe": ffprobe_path or "missing (optional; enables pre-critic media stream QC)",
+        "manim": manim_path or "missing (optional; enables --clip manim)",
+        "node": node_path or "missing (optional; enables --clip remotion)",
+        "npx": npx_path or "missing (optional; enables --clip remotion)",
         "edge_tts": edge_tts_status(),
         "gemini_api_key": "configured" if settings.gemini_api_key else "unset (mock mode active)",
         "pexels_api_key": "configured" if settings.pexels_api_key else "unset (optional stock)",
@@ -213,7 +228,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build_parser_cmd.add_argument("--director", default="mock", choices=["mock", "gemini"])
     build_parser_cmd.add_argument(
-        "--clip", default="mock", choices=["mock", "stock", "phai_worker"]
+        "--clip",
+        default="mock",
+        choices=["mock", "ffmpeg_motion", "manim", "remotion", "stock", "phai_worker"],
     )
     build_parser_cmd.add_argument(
         "--worker-mode",
@@ -249,7 +266,11 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("briefs", help="Path to JSON array of golden ProjectBrief items.")
     eval_parser.add_argument("--out", required=True, help="Output directory for eval artifacts.")
     eval_parser.add_argument("--director", default="mock", choices=["mock", "gemini"])
-    eval_parser.add_argument("--clip", default="mock", choices=["mock", "stock", "phai_worker"])
+    eval_parser.add_argument(
+        "--clip",
+        default="mock",
+        choices=["mock", "ffmpeg_motion", "manim", "remotion", "stock", "phai_worker"],
+    )
     eval_parser.add_argument("--critic", default="mock", choices=["mock", "gemini"])
     return parser
 
